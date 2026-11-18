@@ -1,0 +1,68 @@
+import { Check, Heart, Moon, Star, X, Zap, type LucideIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { cn } from '@/lib/utils'
+
+/** Kaboom's own answer identity: symbol + colour + position, never colour alone. */
+export const ANSWER_STYLES: { icon: LucideIcon; bg: string; name: string }[] = [
+  { icon: Star, bg: 'bg-coral', name: '★' },
+  { icon: Heart, bg: 'bg-yellow', name: '♥' },
+  { icon: Zap, bg: 'bg-turquoise', name: '⚡' },
+  { icon: Moon, bg: 'bg-violet', name: '☾' },
+]
+const TF_STYLES = [
+  { icon: Check, bg: 'bg-good', name: '✓' },
+  { icon: X, bg: 'bg-coral', name: '✗' },
+]
+export const styleOf = (tf: boolean, i: number) => (tf ? TF_STYLES : ANSWER_STYLES)[i]
+
+export function AnswerSymbol({ tf, i, className }: { tf: boolean; i: number; className?: string }) {
+  const { icon: Icon } = styleOf(tf, i)
+  return (
+    <span className={cn('grid size-11 shrink-0 place-items-center rounded-full border-3 border-ink bg-card', className)} aria-hidden="true">
+      <Icon className="size-[55%]" fill={tf ? 'none' : 'currentColor'} strokeWidth={tf ? 4 : 2.5} />
+    </span>
+  )
+}
+
+type State = 'idle' | 'selected' | 'correct' | 'wrong'
+
+/** An answer tile: a button on phones (`as="button"`), a plain block on the big screen. */
+export function AnswerTile({
+  tf,
+  i,
+  children,
+  state = 'idle',
+  as = 'div',
+  className,
+  ...rest
+}: { tf: boolean; i: number; children: ReactNode; state?: State; as?: 'div' | 'button' } & Omit<React.ComponentProps<'button'>, 'children' | 'ref'>) {
+  const cls = cn(
+    'neo relative flex min-h-16 w-full items-center gap-3 p-3 text-left font-display font-semibold text-ink transition-[opacity,translate,box-shadow,scale] duration-200',
+    styleOf(tf, i).bg,
+    as === 'button' && 'active:translate-x-1 active:translate-y-1 active:shadow-none disabled:cursor-default',
+    state === 'selected' && 'translate-x-1 translate-y-1 shadow-none ring-4 ring-ink ring-offset-2 ring-offset-bg',
+    state === 'wrong' && 'opacity-35',
+    state === 'correct' && 'scale-[1.02] shadow-neo-lg',
+    className,
+  )
+  const inner = (
+    <>
+      <AnswerSymbol tf={tf} i={i} className="max-sm:size-9 lg:size-14" />
+      <span className="min-w-0 flex-1 break-words">{children}</span>
+      {state === 'correct' && (
+        <span className="grid size-9 shrink-0 place-items-center rounded-full border-3 border-ink bg-good" aria-hidden="true">
+          <Check className="size-5" strokeWidth={4} />
+        </span>
+      )}
+    </>
+  )
+  return as === 'button' ? (
+    <button {...rest} className={cls}>
+      {inner}
+    </button>
+  ) : (
+    <div className={cls} style={rest.style}>
+      {inner}
+    </div>
+  )
+}
