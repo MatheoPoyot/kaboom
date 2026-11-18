@@ -8,12 +8,13 @@
     "node": ">=24.7"
   },
   "scripts": {
-    "dev": "node --watch src/server/index.ts & vite",
+    "dev": "SITE_URL=http://localhost:5173 node --watch src/server/index.ts & vite",
     "build": "vite build",
     "start": "NODE_ENV=production node src/server/index.ts",
     "test": "node --test test/*.test.ts",
     "typecheck": "tsc",
-    "load": "node scripts/load.ts"
+    "load": "node scripts/load.ts",
+    "migrate": "node src/server/migrate.ts"
   },
   "dependencies": {
     "@fontsource/fredoka": "5.3.0",
@@ -23,6 +24,8 @@
     "clsx": "2.1.1",
     "express": "5.3.0",
     "lucide-react": "1.73.0",
+    "nodemailer": "10.3.1",
+    "pg": "8.23.1",
     "qrcode.react": "4.2.0",
     "radix-ui": "1.8.1",
     "react": "19.3.1",
@@ -39,6 +42,8 @@
     "@types/canvas-confetti": "1.9.0",
     "@types/express": "5.0.6",
     "@types/node": "26.6.6",
+    "@types/nodemailer": "8.0.2",
+    "@types/pg": "8.23.1",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.0",
