@@ -1,0 +1,302 @@
+import express, { type NextFunction, type Request, type Response } from 'express'
+import { randomInt } from 'node:crypto'
+import { createServer } from 'node:http'
+import path from 'node:path'
+import { Server, type Socket } from 'socket.io'
+import { DEMOS, findDemo } from '../shared/demo.ts'
+import { cleanAvatar } from '../shared/names.ts'
+import { addPlayer, advance, allAnswered, fail, GameError, hostView, kick, newRoom, playerView, ranking, replay, submit, togglePause, type Room } from './game.ts'
+import { clientIp, limiter } from './limit.ts'
+
+const CSP =
+  "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' ws: wss:; " +
+  "frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+const MAX_ROOMS = 500
+const IDLE = 3 * 3600_000
+
+const app = express()
+app.set('trust proxy', 1)
+app.disable('x-powered-by')
+app.use((_req, res, next) => {
+  res.set({ 'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin' })
+  next()
+})
+app.get('/api/health', (_req, res) => void res.json({ ok: true, rooms: rooms.size }))
+app.get('/api/demos', (_req, res) =>
+  void res.json(DEMOS.map(({ id, title, description, lang, questions }) => ({ id, title, description, lang, count: questions.length }))),
+)
+
+app.use('/api', (_req, res) => void res.status(404).json({ error: 'notFound' }))
+
+const dist = path.resolve(import.meta.dirname, '../../dist')
+app.use(express.static(dist, { maxAge: '1h', index: false }))
+app.get('/{*any}', (_req, res) => res.sendFile(path.join(dist, 'index.html'), { maxAge: 0 }))
+// Malformed requests: a short JSON answer, never a stack trace.
+app.use((err: { status?: number }, _req: Request, res: Response, _next: NextFunction) => {
+  const status = Number.isInteger(err?.status) ? err.status! : 500
+  if (status >= 500) console.error('[http]', err)
+  res.status(status).json({ error: status >= 500 ? 'server' : 'badRequest' })
+})
+
+export const http = createServer(app)
+const io = new Server(http, { maxHttpBufferSize: 16_000 })
+
+export const rooms = new Map<string, Room>()
+type Data = { pin?: string; pid?: string; host?: boolean }
+const dataOf = (s: Socket) => s.data as Data
+const socketsIn = (pin: string) => [...(io.sockets.adapter.rooms.get(pin) ?? [])].flatMap((id) => io.sockets.sockets.get(id) ?? [])
+
+/** Sends each socket of the room its own view: the host sees everything, a player only what is theirs. */
+function broadcast(r: Room, hostOnly = false) {
+  const now = Date.now()
+  const ranked = ranking(r)
+  for (const s of socketsIn(r.pin)) {
+    const d = dataOf(s)
+    if (d.host) s.emit('view', hostView(r, now, ranked))
+    else if (d.pid && !hostOnly) s.emit('view', playerView(r, d.pid, now, ranked))
+  }
+}
+
+// Joins and answers come in bursts (100 phones): one coalesced broadcast every 250 ms at most.
+const soon = new Map<string, { timer: NodeJS.Timeout; hostOnly: boolean }>()
+function later(r: Room, hostOnly = false) {
+  const s = soon.get(r.pin)
+  if (s) return void (s.hostOnly &&= hostOnly)
+  soon.set(r.pin, {
+    hostOnly,
+    timer: setTimeout(() => {
+      const { hostOnly: h } = soon.get(r.pin)!
+      soon.delete(r.pin)
+      if (rooms.get(r.pin) === r) broadcast(r, h)
+    }, 250),
+  })
+}
+
+/** Phase change: everybody at once, and the question clock armed again. */
+function commit(r: Room) {
+  clearTimeout(soon.get(r.pin)?.timer)
+  soon.delete(r.pin)
+  arm(r)
+  broadcast(r)
+}
+const step = (r: Room) => {
+  advance(r, Date.now())
+  commit(r)
+}
+
+// The server owns the clock: the question closes at endsAt even if nobody touches anything.
+const clocks = new Map<string, NodeJS.Timeout>()
+function arm(r: Room) {
+  clearTimeout(clocks.get(r.pin))
+  clocks.delete(r.pin)
+  if (r.phase !== 'question' || r.pausedAt !== undefined) return
+  const index = r.index
+  clocks.set(
+    r.pin,
+    setTimeout(() => {
+      clocks.delete(r.pin)
+      if (rooms.get(r.pin) === r && r.phase === 'question' && r.index === index) step(r)
+    }, Math.max(0, r.endsAt - Date.now())).unref(),
+  )
+}
+
+function closeRoom(r: Room) {
+  clearTimeout(clocks.get(r.pin))
+  clocks.delete(r.pin)
+  clearTimeout(soon.get(r.pin)?.timer)
+  soon.delete(r.pin)
+  rooms.delete(r.pin)
+  for (const s of socketsIn(r.pin)) {
+    s.emit('ended')
+    s.leave(r.pin)
+    s.data = {}
+  }
+}
+
+function newPin() {
+  for (;;) {
+    const pin = String(randomInt(100_000, 1_000_000))
+    if (!rooms.has(pin)) return pin
+  }
+}
+
+const ipOf = (s: Socket) => clientIp(s.handshake.headers['x-forwarded-for'], s.handshake.address)
+const creates = limiter(30, 3600_000) // games per address and per hour
+const misses = limiter(30, 600_000) // wrong PINs per address and per 10 min…
+const socketMisses = limiter(10, 60_000) // …and per socket and per minute
+
+type Ack = (r: Record<string, unknown>) => void
+/** Wraps a handler: refusals go back to the caller as a translation key, crashes never reach the client. */
+const on = (s: Socket, ev: string, fn: (p: Record<string, unknown>) => unknown) =>
+  s.on(ev, (p: unknown, ack?: Ack) => {
+    if (typeof p === 'function') [p, ack] = [undefined, p as Ack]
+    const reply = typeof ack === 'function' ? ack : () => {}
+    try {
+      const out = fn(typeof p === 'object' && p ? (p as Record<string, unknown>) : {})
+      reply({ ok: true, ...(out as object) })
+    } catch (e) {
+      if (!(e instanceof GameError)) console.error(`[${ev}]`, e)
+      reply({ error: e instanceof GameError ? e.message : 'server' })
+    }
+  })
+
+function hosting(s: Socket) {
+  const d = dataOf(s)
+  const r = d.pin ? rooms.get(d.pin) : undefined
+  if (!r || !d.host) fail('notHost')
+  r!.updatedAt = Date.now()
+  return r!
+}
+function playing(s: Socket) {
+  const d = dataOf(s)
+  const r = d.pin ? rooms.get(d.pin) : undefined
+  const p = r?.players.find((x) => x.id === d.pid)
+  if (!r || !p) fail('notInRoom')
+  return { r: r!, p: p! }
+}
+
+/** The socket stops standing for its player (disconnect, or moving elsewhere). */
+function unbind(s: Socket) {
+  const { pin, pid } = dataOf(s)
+  s.data = {}
+  const r = pin ? rooms.get(pin) : undefined
+  if (!r) return
+  s.leave(r.pin)
+  const p = r.players.find((x) => x.id === pid)
+  if (!p || socketsIn(r.pin).some((o) => dataOf(o).pid === pid)) return
+  p.connected = false
+  if (allAnswered(r)) step(r)
+  else later(r)
+}
+
+function bind(s: Socket, r: Room, d: Data) {
+  if (dataOf(s).pin) unbind(s)
+  s.data = { pin: r.pin, ...d } satisfies Data
+  s.join(r.pin)
+  const p = d.pid && r.players.find((x) => x.id === d.pid)
+  if (p) p.connected = true
+  if (d.host) return void s.emit('view', hostView(r, Date.now()))
+  s.emit('view', playerView(r, d.pid!, Date.now()))
+  later(r)
+}
+
+const pinOf = (x: unknown) => (typeof x === 'string' && /^\d{6}$/.test(x) ? x : '')
+
+io.on('connection', (s) => {
+  // No human sends 20 events a second: cut the socket instead of broadcasting in a loop.
+  let since = 0
+  let count = 0
+  s.use((_ev, next) => {
+    if (Date.now() - since > 1000) [since, count] = [Date.now(), 0]
+    if (++count > 20) return void s.disconnect(true)
+    next()
+  })
+
+  on(s, 'host:create', (p) => {
+    const quiz = findDemo(p.quizId) ?? fail('noQuiz')
+    if (rooms.size >= MAX_ROOMS) fail('busy')
+    if (creates.hit(ipOf(s))) fail('tooManyGames')
+    const r = newRoom(newPin(), quiz, ipOf(s), Date.now())
+    rooms.set(r.pin, r)
+    bind(s, r, { host: true })
+    return { pin: r.pin, token: r.hostToken }
+  })
+
+  on(s, 'host:join', (p) => {
+    const r = rooms.get(pinOf(p.pin))
+    if (!r || p.token !== r.hostToken) fail('roomNotFound')
+    bind(s, r!, { host: true })
+  })
+
+  on(s, 'host:next', () => step(hosting(s)))
+
+  on(s, 'host:pause', () => {
+    const r = hosting(s)
+    togglePause(r, Date.now())
+    commit(r)
+  })
+
+  on(s, 'host:lock', () => {
+    const r = hosting(s)
+    r.locked = !r.locked
+    broadcast(r, true)
+  })
+
+  on(s, 'host:kick', (p) => {
+    const r = hosting(s)
+    const gone = kick(r, String(p.pid))
+    // This address may not come back under another name. Never the host's own address (same Wi-Fi at school).
+    if (gone.ip !== r.hostIp && !r.banned.includes(gone.ip)) r.banned = [...r.banned, gone.ip].slice(-200)
+    for (const o of socketsIn(r.pin)) {
+      if (dataOf(o).pid !== gone.id) continue
+      o.emit('kicked')
+      o.leave(r.pin)
+      o.data = {}
+    }
+    if (allAnswered(r)) step(r)
+    else later(r)
+  })
+
+  on(s, 'host:replay', () => {
+    const r = hosting(s)
+    replay(r, Date.now())
+    commit(r)
+  })
+
+  on(s, 'host:end', () => closeRoom(hosting(s)))
+
+  on(s, 'join', (p) => {
+    const ip = ipOf(s)
+    const r = rooms.get(pinOf(p.pin))
+    const known = r && typeof p.token === 'string' ? r.players.find((x) => x.token === p.token) : undefined
+    if (known) {
+      bind(s, r!, { pid: known.id })
+      return { token: known.token }
+    }
+    // A 6-digit PIN can be guessed: wrong PINs are counted, per address and per socket.
+    if (misses.over(ip) || socketMisses.over(s.id)) fail('tooManyTries')
+    if (!r) {
+      misses.hit(ip)
+      socketMisses.hit(s.id)
+      fail('roomNotFound')
+    }
+    if (r!.banned.includes(ip)) fail('kicked')
+    if (r!.locked) fail('locked')
+    if (p.name === undefined) return { needName: true }
+    const pl = addPlayer(r!, p.name, cleanAvatar(p.avatar), ip, Date.now())
+    bind(s, r!, { pid: pl.id })
+    return { token: pl.token }
+  })
+
+  on(s, 'answer', (p) => {
+    const { r, p: pl } = playing(s)
+    if (p.q !== r.index) fail('closed')
+    submit(r, pl.id, p.picked, Date.now())
+    if (allAnswered(r)) step(r)
+    else later(r, true)
+  })
+
+  on(s, 'leave', () => {
+    const { r, p } = playing(s)
+    kick(r, p.id)
+    s.leave(r.pin)
+    s.data = {}
+    if (allAnswered(r)) step(r)
+    else later(r)
+  })
+
+  s.on('disconnect', () => unbind(s))
+})
+
+/** Games left alone for 3 hours are forgotten (nothing is kept after a game). */
+export function cleanup(now = Date.now()) {
+  for (const r of rooms.values()) if (now - r.updatedAt > IDLE && !socketsIn(r.pin).some((s) => dataOf(s).host)) closeRoom(r)
+}
+
+export async function start(port = Number(process.env.PORT ?? 3100)) {
+  setInterval(cleanup, 600_000).unref()
+  await new Promise<void>((ok) => http.listen(port, process.env.HOST, ok)) // HOST=127.0.0.1 behind the reverse proxy
+  console.log(`Kaboom → http://localhost:${port}`)
+}
+
+if (import.meta.main) await start()
