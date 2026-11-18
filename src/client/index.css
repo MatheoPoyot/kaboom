@@ -1,0 +1,92 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* Pop Néo-brutal: see design-system/kaboom/MASTER.md. Light only (classrooms, projectors). */
+:root {
+  color-scheme: light;
+  --bg: #fff6e5;
+  --ink: #1a1a2e;
+  --card: #ffffff;
+  --muted-ink: #5b5870;
+  --yellow: #ffd23f;
+  --coral: #ff6b6b;
+  --turquoise: #3dd6c6;
+  --violet: #b69cff;
+  --good: #4ade80;
+  --bad: #ff5c5c;
+  --pink: #ff8fc7;
+}
+
+@theme inline {
+  --font-sans: "Nunito", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fredoka", "Nunito", ui-sans-serif, system-ui, sans-serif;
+  --color-bg: var(--bg);
+  --color-ink: var(--ink);
+  --color-card: var(--card);
+  --color-muted-ink: var(--muted-ink);
+  --color-yellow: var(--yellow);
+  --color-coral: var(--coral);
+  --color-turquoise: var(--turquoise);
+  --color-violet: var(--violet);
+  --color-good: var(--good);
+  --color-bad: var(--bad);
+  --color-pink: var(--pink);
+  --shadow-neo-sm: 2px 2px 0 var(--ink);
+  --shadow-neo: 4px 4px 0 var(--ink);
+  --shadow-neo-hover: 5px 5px 0 var(--ink);
+  --shadow-neo-lg: 6px 6px 0 var(--ink);
+  --radius-neo: 14px;
+  --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --animate-pop: pop 0.35s var(--ease-bounce) both;
+  --animate-rise: rise 0.3s var(--ease-bounce) both;
+  --animate-wobble: wobble 2.4s ease-in-out infinite;
+  --animate-grow: grow 0.7s var(--ease-bounce) both;
+
+  @keyframes pop {
+    from { opacity: 0; transform: scale(0.6); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(18px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes wobble {
+    0%, 100% { transform: rotate(-3deg) translateY(0); }
+    50% { transform: rotate(3deg) translateY(-6px); }
+  }
+  @keyframes grow {
+    from { transform: scaleY(0); }
+    to { transform: scaleY(1); }
+  }
+}
+
+@layer base {
+  html, body, #root { min-height: 100%; }
+  body {
+    background-color: var(--bg);
+    /* Dotted paper: a pattern, not a gradient fill. */
+    background-image: radial-gradient(color-mix(in srgb, var(--ink) 9%, transparent) 1.2px, transparent 1.4px);
+    background-size: 22px 22px;
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.01em; text-wrap: balance; }
+  :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; border-radius: 6px; }
+  button { cursor: pointer; }
+}
+
+@utility neo {
+  border: 3px solid var(--ink);
+  border-radius: var(--radius-neo);
+  box-shadow: var(--shadow-neo);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
