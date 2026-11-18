@@ -3,6 +3,10 @@ import { io, type Socket } from 'socket.io-client'
 
 let socket: Socket | null = null
 export const getSocket = () => (socket ??= io({ transports: ['websocket', 'polling'] }))
+/** After a login or a logout: a fresh handshake, so the server sees the current session. */
+export function reconnect() {
+  if (socket?.connected) socket.disconnect().connect()
+}
 
 export type Reply = { ok?: boolean; error?: string } & Record<string, any>
 
