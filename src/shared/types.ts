@@ -7,7 +7,21 @@ export type Mult = 0 | 1 | 2
 export type ChoiceQ = { type: 'choice'; text: string; time: number; points: Mult; answers: { text: string; correct: boolean }[] }
 /** Vrai/Faux: answer index 0 = true, 1 = false. */
 export type TrueFalseQ = { type: 'tf'; text: string; time: number; points: Mult; correct: boolean }
-export type Question = ChoiceQ | TrueFalseQ
+/** Réponse tapée: 1 to 5 accepted spellings (case, accents, articles and one typo do not count). */
+export type TypeQ = { type: 'type'; text: string; time: number; points: Mult; accepted: string[] }
+/** Curseur: guess a whole number between min and max; within ±tolerance scores (closer = more). */
+export type SliderQ = { type: 'slider'; text: string; time: number; points: Mult; min: number; max: number; answer: number; tolerance: number; unit: string }
+/** Remettre dans l'ordre: 3 to 6 items, written in the right order (players get them shuffled). */
+export type OrderQ = { type: 'order'; text: string; time: number; points: Mult; items: string[] }
+/** Sondage: 2 to 4 options, no right answer, no points. */
+export type PollQ = { type: 'poll'; text: string; time: number; points: 0; options: string[] }
+/** Nuage de mots: each player sends a word, the most frequent ones grow. No points. */
+export type CloudQ = { type: 'cloud'; text: string; time: number; points: 0 }
+export type Question = ChoiceQ | TrueFalseQ | TypeQ | SliderQ | OrderQ | PollQ | CloudQ
+export type QuestionType = Question['type']
+
+/** What a phone sends: indexes (choice, true/false, poll, order), a number (slider) or a text (typed, cloud). */
+export type Answer = number[] | number | string
 
 export type Quiz = { id: string; title: string; description: string; lang: Lang; questions: Question[] }
 
@@ -26,8 +40,12 @@ export type QuestionView = {
   text: string
   time: number
   points: Mult
-  /** choice texts; empty for true/false */
+  /** choice answers, poll options, or order items in the shuffled order everybody sees; empty otherwise */
   answers: string[]
+  /** slider only */
+  min?: number
+  max?: number
+  unit?: string
   /** several answers must be ticked, then validated */
   multi: boolean
   /** server timestamps (ms): answers are accepted between opensAt and endsAt */
@@ -49,14 +67,30 @@ export type HostView = {
   players: PublicPlayer[]
   question?: QuestionView
   answered: number
-  /** reveal phase: correct answer indexes and how many players picked each answer */
-  reveal?: { correct: number[]; counts: number[] }
+  /** reveal phase */
+  reveal?: Reveal
   /** board and podium phases */
   ranking?: Ranked[]
   now: number
 }
 
-export type PlayerResult = { correct: boolean; answered: boolean; points: number; streak: number }
+/** The answer, shown at the reveal. The host's version also carries what the room answered. */
+export type Solution =
+  | { kind: 'choice'; correct: number[] } // choice, true/false, poll (no correct answer)
+  | { kind: 'type'; accepted: string }
+  | { kind: 'slider'; answer: number; tolerance: number; unit: string }
+  | { kind: 'order'; items: string[] }
+  | { kind: 'cloud' }
+
+export type Reveal =
+  | { kind: 'choice'; correct: number[]; counts: number[] }
+  | { kind: 'type'; accepted: string; right: number; answered: number; others: { text: string; count: number }[] }
+  | { kind: 'slider'; answer: number; tolerance: number; unit: string; min: number; max: number; guesses: number[] }
+  | { kind: 'order'; items: string[]; perfect: number; answered: number }
+  | { kind: 'cloud'; words: { text: string; count: number }[] }
+
+/** `graded` is false for polls and word clouds. `right`/`of`: well-placed items of an order question. */
+export type PlayerResult = { correct: boolean; answered: boolean; points: number; streak: number; graded: boolean; right?: number; of?: number }
 
 export type PlayerView = {
   role: 'player'
@@ -65,9 +99,9 @@ export type PlayerView = {
   me: Ranked & { streak: number }
   players: number
   question?: QuestionView
-  myAnswer?: number[]
+  myAnswer?: Answer
   /** reveal phase */
-  correct?: number[]
+  solution?: Solution
   result?: PlayerResult
   /** the player just ahead, from the board phase on */
   ahead?: { name: string; gap: number }

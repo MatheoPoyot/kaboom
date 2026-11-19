@@ -45,9 +45,36 @@ test('each broken line is reported with its spreadsheet line number', () => {
   ])
 })
 
-test('the downloadable template imports without errors', () => {
+test('the downloadable template imports every type without errors', () => {
   for (const lang of ['fr', 'en'] as const) {
     const r = importQuestions(template(lang))
-    assert.deepEqual([r.questions.length, r.errors], [3, []], lang)
+    assert.deepEqual(r.errors, [], lang)
+    assert.deepEqual(r.questions.map((q) => q.type), ['choice', 'choice', 'tf', 'type', 'slider', 'order', 'poll', 'cloud'], lang)
   }
+})
+
+test('the type column: typed answers, slider, order, poll, cloud, and its errors', () => {
+  const src = [
+    'Capitale du Japon ?;Tokyo;Tokio;;;;30;1;Réponse tapée',
+    'Tour Eiffel ?;1 800;2000;5;ans;1889;30;2;curseur',
+    'Du plus petit au plus grand;Souris;Chat;Cheval;;;30;;Ordre',
+    'Saison ?;Été;Hiver;;;;20;;sondage',
+    'Un mot ?;;;;;;30;;Nuage de mots',
+    'Q;a;b;;;1;;;Mystère',
+    'Q;;;;;;;;texte',
+    'Q;1800;deux mille;;;1889;;;curseur',
+    'Q;a;b;;;;;;ordre',
+  ].join('\n')
+  const { questions, errors } = importQuestions(src)
+  assert.deepEqual(questions[0], { type: 'type', text: 'Capitale du Japon ?', time: 30, points: 1, accepted: ['Tokyo', 'Tokio'] })
+  assert.deepEqual(questions[1], { type: 'slider', text: 'Tour Eiffel ?', time: 30, points: 2, min: 1800, max: 2000, answer: 1889, tolerance: 5, unit: 'ans' })
+  assert.deepEqual(questions[2], { type: 'order', text: 'Du plus petit au plus grand', time: 30, points: 1, items: ['Souris', 'Chat', 'Cheval'] })
+  assert.deepEqual(questions[3], { type: 'poll', text: 'Saison ?', time: 20, points: 0, options: ['Été', 'Hiver'] })
+  assert.deepEqual(questions[4], { type: 'cloud', text: 'Un mot ?', time: 30, points: 0 })
+  assert.deepEqual(errors, [
+    { line: 6, key: 'badType', value: 'Mystère' },
+    { line: 7, key: 'noAccepted' },
+    { line: 8, key: 'badNumber', value: 'deux mille' },
+    { line: 9, key: 'fewItems' },
+  ])
 })

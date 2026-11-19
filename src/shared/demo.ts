@@ -1,4 +1,4 @@
-import type { ChoiceQ, Mult, Quiz, TrueFalseQ } from './types.ts'
+import type { ChoiceQ, CloudQ, Mult, OrderQ, PollQ, Quiz, SliderQ, TrueFalseQ, TypeQ } from './types.ts'
 
 /** Answers prefixed with "*" are correct. */
 const c = (text: string, time: number, answers: string[], points: Mult = 1): ChoiceQ => ({
@@ -9,6 +9,11 @@ const c = (text: string, time: number, answers: string[], points: Mult = 1): Cho
   answers: answers.map((a) => ({ text: a.replace(/^\*/, ''), correct: a.startsWith('*') })),
 })
 const tf = (text: string, correct: boolean, time = 15, points: Mult = 1): TrueFalseQ => ({ type: 'tf', text, time, points, correct })
+const typed = (text: string, accepted: string[], time = 30): TypeQ => ({ type: 'type', text, time, points: 1, accepted })
+const slider = (text: string, min: number, max: number, answer: number, tolerance: number, unit = '', time = 30): SliderQ => ({ type: 'slider', text, time, points: 1, min, max, answer, tolerance, unit })
+const order = (text: string, items: string[], time = 30): OrderQ => ({ type: 'order', text, time, points: 1, items })
+const poll = (text: string, options: string[], time = 20): PollQ => ({ type: 'poll', text, time, points: 0, options })
+const cloud = (text: string, time = 30): CloudQ => ({ type: 'cloud', text, time, points: 0 })
 
 /** Built-in quizzes: playable without an account. */
 export const DEMOS: Quiz[] = [
@@ -109,5 +114,40 @@ export const DEMOS: Quiz[] = [
     ],
   },
 ]
+
+DEMOS.push(
+  {
+    id: 'tour-fr',
+    lang: 'fr',
+    title: 'Tous les types de questions',
+    description: 'QCM, vrai/faux, réponse tapée, curseur, ordre, sondage et nuage de mots',
+    questions: [
+      poll('Pour commencer : ton dessert préféré ?', ['Glace', 'Crêpe', 'Tarte', 'Mousse au chocolat']),
+      c('Quelle est la capitale de l’Australie ?', 20, ['Sydney', '*Canberra', 'Melbourne', 'Perth']),
+      tf('Les pieuvres ont trois cœurs.', true),
+      typed('Quelle est la capitale du Japon ?', ['Tokyo', 'Tokio']),
+      slider('En quelle année la tour Eiffel a-t-elle été inaugurée ?', 1800, 2000, 1889, 10),
+      order('Range ces planètes de la plus proche à la plus éloignée du Soleil.', ['Mercure', 'Vénus', 'Terre', 'Mars']),
+      order('Du plus ancien au plus récent :', ['Révolution française', 'Première Guerre mondiale', 'Premiers pas sur la Lune', 'Invention du Web']),
+      cloud('Un mot pour décrire ce quiz ?'),
+    ],
+  },
+  {
+    id: 'tour-en',
+    lang: 'en',
+    title: 'Every question type',
+    description: 'Multiple choice, true/false, typed answer, slider, order, poll and word cloud',
+    questions: [
+      poll('To start: your favourite dessert?', ['Ice cream', 'Pancakes', 'Pie', 'Chocolate mousse']),
+      c('What is the capital of Australia?', 20, ['Sydney', '*Canberra', 'Melbourne', 'Perth']),
+      tf('Octopuses have three hearts.', true),
+      typed('What is the capital of Japan?', ['Tokyo', 'Tokio']),
+      slider('In what year was the Eiffel Tower inaugurated?', 1800, 2000, 1889, 10),
+      order('Sort these planets from closest to farthest from the Sun.', ['Mercury', 'Venus', 'Earth', 'Mars']),
+      order('From oldest to most recent:', ['French Revolution', 'First World War', 'First steps on the Moon', 'Invention of the Web']),
+      cloud('One word to describe this quiz?'),
+    ],
+  },
+)
 
 export const findDemo = (id: unknown) => DEMOS.find((q) => q.id === id)
