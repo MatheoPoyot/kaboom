@@ -1,11 +1,32 @@
 import express, { type NextFunction, type Request, type Response } from 'express'
-import { randomInt } from 'node:crypto'
+import { randomBytes, randomInt, randomUUID } from 'node:crypto'
 import { createServer, type IncomingHttpHeaders } from 'node:http'
 import path from 'node:path'
 import { Server, type Socket } from 'socket.io'
 import { DEMOS, findDemo } from '../shared/demo.ts'
 import { cleanAvatar } from '../shared/names.ts'
-import { addPlayer, advance, allAnswered, fail, GameError, hostView, kick, newRoom, playerView, ranking, replay, submit, togglePause, type Room } from './game.ts'
+import { REACTIONS } from '../shared/types.ts'
+import {
+  addPlayer,
+  advance,
+  allAnswered,
+  chooseTeam,
+  fail,
+  GameError,
+  hostView,
+  kick,
+  moveToTeam,
+  newRoom,
+  playerView,
+  ranking,
+  replay,
+  setTeams,
+  shuffleTeams,
+  submit,
+  teamRanking,
+  togglePause,
+  type Room,
+} from './game.ts'
 import { auth, purge, userFromCookie } from './auth.ts'
 import { db } from './db.ts'
 import { clientIp, limiter } from './limit.ts'
@@ -70,7 +91,8 @@ export const http = createServer(app)
 const io = new Server(http, { maxHttpBufferSize: 16_000, allowRequest: (req, ok) => ok(null, !crossSite(req.headers)) })
 
 export const rooms = new Map<string, Room>()
-type Data = { pin?: string; pid?: string; host?: boolean }
+/** `remote`: a host socket opened from the phone remote control (it may not create codes or revoke). */
+type Data = { pin?: string; pid?: string; host?: boolean; remote?: boolean }
 const dataOf = (s: Socket) => s.data as Data
 const socketsIn = (pin: string) => [...(io.sockets.adapter.rooms.get(pin) ?? [])].flatMap((id) => io.sockets.sockets.get(id) ?? [])
 
@@ -79,10 +101,13 @@ function broadcast(r: Room, hostOnly = false) {
   save(r)
   const now = Date.now()
   const ranked = ranking(r)
-  for (const s of socketsIn(r.pin)) {
+  const teams = teamRanking(r)
+  const sockets = socketsIn(r.pin)
+  const hv = { ...hostView(r, now, ranked), remotes: sockets.filter((s) => dataOf(s).remote).length }
+  for (const s of sockets) {
     const d = dataOf(s)
-    if (d.host) s.emit('view', hostView(r, now, ranked))
-    else if (d.pid && !hostOnly) s.emit('view', playerView(r, d.pid, now, ranked))
+    if (d.host) s.emit('view', hv)
+    else if (d.pid && !hostOnly) s.emit('view', playerView(r, d.pid, now, ranked, teams))
   }
 }
 
@@ -189,11 +214,12 @@ function playing(s: Socket) {
 
 /** The socket stops standing for its player (disconnect, or moving elsewhere). */
 function unbind(s: Socket) {
-  const { pin, pid } = dataOf(s)
+  const { pin, pid, remote } = dataOf(s)
   s.data = {}
   const r = pin ? rooms.get(pin) : undefined
   if (!r) return
   s.leave(r.pin)
+  if (remote) return later(r, true) // the big screen shows how many remotes are connected
   const p = r.players.find((x) => x.id === pid)
   if (!p || socketsIn(r.pin).some((o) => dataOf(o).pid === pid)) return
   p.connected = false
@@ -207,10 +233,13 @@ function bind(s: Socket, r: Room, d: Data) {
   s.join(r.pin)
   const p = d.pid && r.players.find((x) => x.id === d.pid)
   if (p) p.connected = true
-  if (d.host) return void s.emit('view', hostView(r, Date.now()))
+  if (d.host) return d.remote ? broadcast(r, true) : void s.emit('view', { ...hostView(r, Date.now()), remotes: socketsIn(r.pin).filter((o) => dataOf(o).remote).length })
   s.emit('view', playerView(r, d.pid!, Date.now()))
   later(r)
 }
+
+const lastReaction = new Map<string, number>()
+setInterval(() => lastReaction.clear(), 3600_000).unref()
 
 const pinOf = (x: unknown) => (typeof x === 'string' && /^\d{6}$/.test(x) ? x : '')
 
@@ -238,8 +267,57 @@ io.on('connection', (s) => {
 
   on(s, 'host:join', (p) => {
     const r = rooms.get(pinOf(p.pin))
-    if (!r || p.token !== r.hostToken) fail('roomNotFound')
-    bind(s, r!, { host: true })
+    if (!r) fail('roomNotFound')
+    // the remote control's first visit: a one-time code from the QR, traded for the host token
+    if (typeof p.code === 'string' && r!.remote && p.code === r!.remote.code && Date.now() < r!.remote.until) {
+      r!.remote = undefined
+      bind(s, r!, { host: true, remote: true })
+      return { token: r!.hostToken }
+    }
+    if (p.token !== r!.hostToken) fail('roomNotFound')
+    bind(s, r!, { host: true, remote: p.remote === true })
+  })
+
+  /** A code for the remote-control QR: valid 2 minutes, once. Only the big screen may ask. */
+  on(s, 'host:remoteCode', () => {
+    const r = hosting(s)
+    if (dataOf(s).remote) fail('notHost')
+    r.remote = { code: randomBytes(9).toString('base64url'), until: Date.now() + 120_000 }
+    return { code: r.remote.code }
+  })
+
+  /** Someone else scanned the remote QR: cut every remote, and change the host token. */
+  on(s, 'host:revoke', () => {
+    const r = hosting(s)
+    if (dataOf(s).remote) fail('notHost')
+    r.remote = undefined
+    r.hostToken = randomUUID()
+    for (const o of socketsIn(r.pin))
+      if (dataOf(o).remote) {
+        o.emit('kicked')
+        o.leave(r.pin)
+        o.data = {}
+      }
+    broadcast(r, true)
+    return { token: r.hostToken }
+  })
+
+  on(s, 'host:teams', (p) => {
+    const r = hosting(s)
+    setTeams(r, p.mode, p.count)
+    broadcast(r)
+  })
+
+  on(s, 'host:shuffle', () => {
+    const r = hosting(s)
+    shuffleTeams(r)
+    broadcast(r)
+  })
+
+  on(s, 'host:move', (p) => {
+    const r = hosting(s)
+    moveToTeam(r, String(p.pid), p.team)
+    broadcast(r)
   })
 
   on(s, 'host:next', () => step(hosting(s)))
@@ -308,6 +386,22 @@ io.on('connection', (s) => {
     submit(r, pl.id, p.picked, Date.now())
     if (allAnswered(r)) step(r)
     else later(r, true)
+  })
+
+  on(s, 'team', (p) => {
+    const { r, p: pl } = playing(s)
+    chooseTeam(r, pl.id, p.team)
+    later(r)
+  })
+
+  // Reactions float on the big screen: at most one per second and per player, never during a question.
+  on(s, 'react', (p) => {
+    const { r, p: pl } = playing(s)
+    const now = Date.now()
+    if (r.phase === 'question' || !Number.isInteger(p.e) || (p.e as number) < 0 || (p.e as number) >= REACTIONS.length) fail('closed')
+    if (now - (lastReaction.get(pl.id) ?? 0) < 1000) return
+    lastReaction.set(pl.id, now)
+    for (const o of socketsIn(r.pin)) if (dataOf(o).host && !dataOf(o).remote) o.emit('reaction', { e: p.e })
   })
 
   on(s, 'leave', () => {

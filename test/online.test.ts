@@ -77,3 +77,37 @@ test('the API answers JSON, unknown API routes are 404', async () => {
   assert.ok(demos.length >= 8 && demos.every((d: any) => d.questions === undefined), 'only titles, never the answers')
   assert.equal((await fetch(`http://localhost:${PORT}/api/nope`)).status, 404)
 })
+
+test('remote control: one-time code, revoked by the big screen; reactions reach the big screen only', async () => {
+  const h = client<HostView>()
+  const { pin } = await h.call('host:create', { quizId: 'general-fr' })
+  const phone = client<PlayerView>()
+  await phone.call('join', { pin, name: 'Zoé' })
+  const reactions: number[] = []
+  h.s.on('reaction', (x: { e: number }) => reactions.push(x.e))
+
+  const { code } = await h.call('host:remoteCode')
+  const remote = client<HostView>()
+  const joined = await remote.call('host:join', { pin, code })
+  assert.ok(joined.token)
+  assert.equal((await client().call('host:join', { pin, code })).error, 'roomNotFound', 'the code works once')
+  assert.equal((await remote.call('host:remoteCode')).error, 'notHost', 'a remote cannot make codes')
+  await h.view((v) => v.remotes === 1)
+  await remote.call('host:teams', { mode: 'choose', count: 2 })
+  assert.ok((await phone.call('team', { team: 1 })).ok)
+  await h.view((v) => v.players[0].team === 1)
+
+  await phone.call('react', { e: 2 })
+  await phone.call('react', { e: 3 }) // too soon: dropped
+  await new Promise((r) => setTimeout(r, 100))
+  assert.deepEqual(reactions, [2])
+
+  let kicked = false
+  remote.s.on('kicked', () => (kicked = true))
+  const { token } = await h.call('host:revoke')
+  await h.view((v) => v.remotes === 0)
+  assert.ok(kicked)
+  assert.equal((await client().call('host:join', { pin, token: joined.token, remote: true })).error, 'roomNotFound', 'the old token is dead')
+  assert.ok((await client().call('host:join', { pin, token })).ok)
+  await h.call('host:end')
+})

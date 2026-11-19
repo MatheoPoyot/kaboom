@@ -17,6 +17,9 @@ import {
   type Ranked,
   type Reveal,
   type Solution,
+  TEAM_LIMITS,
+  type TeamRank,
+  type Teams,
 } from '../shared/types.ts'
 
 /** Expected refusal: the message is a translation key (client side: `err.<key>`). */
@@ -58,11 +61,14 @@ export type Room = {
   shuffle: number[]
   /** addresses of players the host removed */
   banned: string[]
+  teams: Teams | null
+  /** one-time code shown in the "remote control" QR, valid 2 minutes */
+  remote?: { code: string; until: number }
   updatedAt: number
 }
 
 export function newRoom(pin: string, quiz: Quiz, hostIp: string, now: number): Room {
-  return { pin, hostToken: randomUUID(), hostIp, quiz, phase: 'lobby', index: -1, opensAt: 0, endsAt: 0, locked: false, players: [], answers: {}, shuffle: [], banned: [], updatedAt: now }
+  return { pin, hostToken: randomUUID(), hostIp, quiz, phase: 'lobby', index: -1, opensAt: 0, endsAt: 0, locked: false, players: [], answers: {}, shuffle: [], banned: [], teams: null, updatedAt: now }
 }
 
 const sameName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' }) === 0
@@ -77,14 +83,75 @@ export function addPlayer(r: Room, rawName: unknown, avatar: Avatar, ip: string,
   if (r.players.some((p) => sameName(p.name, name))) fail('nameTaken')
   const p: Player = { id: randomUUID().slice(0, 8), name, avatar, score: 0, connected: true, token: randomUUID(), ip, streak: 0, joinedAt: now, prevScore: 0 }
   r.players.push(p)
+  // random teams fill as people arrive; once the game runs, a late comer joins the smallest team
+  if (r.teams && (r.teams.mode === 'random' || r.phase !== 'lobby')) p.team = smallestTeam(r)
   return p
+}
+
+// ——— Teams ———
+
+/** The emptiest team (ties broken at random, so the first teams do not always get the extra player). */
+function smallestTeam(r: Room) {
+  const sizes = Array.from({ length: r.teams!.count }, (_, t) => r.players.filter((p) => p.team === t).length)
+  const min = Math.min(...sizes)
+  const candidates = sizes.flatMap((n, t) => (n === min ? [t] : []))
+  return candidates[Math.floor(Math.random() * candidates.length)]
+}
+
+/** Everybody dealt again into balanced teams, in a random order. */
+export function shuffleTeams(r: Room) {
+  if (!r.teams || r.phase !== 'lobby') fail('closed')
+  shuffle([...r.players]).forEach((p, i) => (p.team = i % r.teams!.count))
+}
+
+/** Solo (`off`), random teams or teams picked by the players: only in the lobby. */
+export function setTeams(r: Room, mode: unknown, count: unknown) {
+  if (r.phase !== 'lobby') fail('closed')
+  if (mode !== 'random' && mode !== 'choose') {
+    r.teams = null
+    for (const p of r.players) p.team = undefined
+    return
+  }
+  const n = Number.isInteger(count) ? Math.min(TEAM_LIMITS.max, Math.max(TEAM_LIMITS.min, count as number)) : 2
+  r.teams = { mode, count: n, offset: r.teams?.offset ?? Math.floor(Math.random() * 8) }
+  if (mode === 'random') shuffleTeams(r)
+  else for (const p of r.players) if (p.team !== undefined && p.team >= n) p.team = undefined
+}
+
+const teamOk = (r: Room, team: unknown): team is number => !!r.teams && Number.isInteger(team) && (team as number) >= 0 && (team as number) < r.teams.count
+
+/** The host moves someone, in the lobby. */
+export function moveToTeam(r: Room, pid: string, team: unknown) {
+  const p = r.players.find((x) => x.id === pid) ?? fail('noPlayer')
+  if (r.phase !== 'lobby' || !teamOk(r, team)) fail('closed')
+  p.team = team as number
+}
+
+/** A player picks a team, when the host lets them choose. */
+export function chooseTeam(r: Room, pid: string, team: unknown) {
+  if (r.teams?.mode !== 'choose' || r.phase !== 'lobby' || !teamOk(r, team)) fail('closed')
+  r.players.find((x) => x.id === pid)!.team = team as number
+}
+
+/** Scores and ranks of the teams that have members; a team's score is its members' average. */
+export function teamRanking(r: Room): TeamRank[] {
+  if (!r.teams) return []
+  const avg = (xs: number[]) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : 0)
+  const list = Array.from({ length: r.teams.count }, (_, id) => {
+    const m = r.players.filter((p) => p.team === id)
+    return { id, size: m.length, score: avg(m.map((p) => p.score)), prevScore: avg(m.map((p) => p.prevScore)) }
+  }).filter((x) => x.size > 0)
+  const before = new Map(rank(list.map((x) => ({ ...x, score: x.prevScore }))).map((x) => [x.id, x.rank]))
+  return rank(list).map((x) => ({ ...x, prevRank: before.get(x.id) }))
 }
 
 export const question = (r: Room) => r.quiz.questions[r.index]
 const isLast = (r: Room) => r.index >= r.quiz.questions.length - 1
-const pub = ({ id, name, avatar, score, connected }: Player): PublicPlayer => ({ id, name, avatar, score, connected })
+const pub = ({ id, name, avatar, score, connected, team }: Player): PublicPlayer => ({ id, name, avatar, score, connected, team })
 
 function startQuestion(r: Room, now: number) {
+  // players who did not pick a team join the smallest one when the game starts
+  if (r.teams) for (const p of r.players) if (p.team === undefined) p.team = smallestTeam(r)
   const before = new Map(rank(r.players).map((p) => [p.id, p.rank]))
   for (const p of r.players) {
     p.prevScore = p.score
@@ -100,15 +167,20 @@ function startQuestion(r: Room, now: number) {
   r.shuffle = shuffled(answerCount(question(r)))
 }
 
+/** Fisher-Yates, in place. */
+function shuffle<T>(xs: T[]) {
+  for (let i = xs.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[xs[i], xs[j]] = [xs[j], xs[i]]
+  }
+  return xs
+}
+
 /** 0…n-1 in a random order, never the right one (n ≥ 2): the order question would be solved already. */
 function shuffled(n: number) {
   const out = Array.from({ length: n }, (_, i) => i)
   if (n < 2) return out
-  do
-    for (let i = n - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1))
-      ;[out[i], out[j]] = [out[j], out[i]]
-    }
+  do shuffle(out)
   while (out.every((v, i) => v === i))
   return out
 }
@@ -256,6 +328,11 @@ function revealOf(r: Room, q: Question): Reveal {
   return { kind: 'choice', correct: correctOf(q), counts }
 }
 
+function myTeam(list: TeamRank[], p: Player, phase: Phase) {
+  const t = phase === 'board' || phase === 'podium' ? list.find((x) => x.id === p.team) : undefined
+  return t && { ...t, of: list.length }
+}
+
 /** A phone's own answer as it saw it (order questions: back to the shuffled positions). */
 function mine(r: Room, q: Question | undefined, pid: string): Answer | undefined {
   const a = r.answers[pid]?.picked
@@ -279,11 +356,14 @@ export function hostView(r: Room, now: number, ranked = ranking(r)): HostView {
     answered: Object.keys(r.answers).length,
     reveal: q && shown(r) ? revealOf(r, q) : undefined,
     ranking: r.phase === 'board' || r.phase === 'podium' ? ranked.slice(0, 10) : undefined,
+    teams: r.teams,
+    teamRanking: r.teams && (r.phase === 'board' || r.phase === 'podium') ? teamRanking(r) : undefined,
+    remotes: 0, // filled in by the server, which knows the sockets
     now,
   }
 }
 
-export function playerView(r: Room, pid: string, now: number, ranked = ranking(r)): PlayerView | null {
+export function playerView(r: Room, pid: string, now: number, ranked = ranking(r), teamsRanked = teamRanking(r)): PlayerView | null {
   const p = r.players.find((x) => x.id === pid)
   if (!p) return null
   const i = ranked.findIndex((x) => x.id === pid)
@@ -300,6 +380,8 @@ export function playerView(r: Room, pid: string, now: number, ranked = ranking(r
     solution: q && shown(r) ? solutionOf(q) : undefined,
     result: r.phase === 'reveal' ? p.last : undefined,
     ahead: above && (r.phase === 'board' || r.phase === 'podium') ? { name: above.name, gap: above.score - p.score } : undefined,
+    teams: r.teams,
+    myTeam: myTeam(teamsRanked, p, r.phase),
     now,
   }
 }
