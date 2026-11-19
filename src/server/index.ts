@@ -27,8 +27,10 @@ import {
   togglePause,
   type Room,
 } from './game.ts'
+import { admin } from './admin.ts'
 import { auth, purge, userFromCookie } from './auth.ts'
 import { db } from './db.ts'
+import { library } from './library.ts'
 import { clientIp, limiter } from './limit.ts'
 import { migrate } from './migrate.ts'
 import { playableQuiz, quizzes } from './quizzes.ts'
@@ -69,6 +71,8 @@ app.use('/api', (req, res, next) => {
 app.use('/api', express.json({ limit: '300kb' }))
 app.use('/api/auth', auth)
 app.use('/api/quizzes', quizzes)
+app.use('/api/library', library)
+app.use('/api/admin', admin)
 app.get('/api/health', (_req, res) => void res.json({ ok: true, rooms: rooms.size }))
 app.get('/api/demos', (_req, res) =>
   void res.json(DEMOS.map(({ id, title, description, lang, questions }) => ({ id, title, description, lang, count: questions.length }))),

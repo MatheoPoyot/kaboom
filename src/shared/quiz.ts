@@ -2,6 +2,17 @@ import type { Lang, Mult, Question, QuestionType, Quiz } from './types.ts'
 
 export const QUIZ_LIMITS = { title: 100, description: 300, question: 200, answer: 80, questions: 100, answers: 4, accepted: 5, items: 6, unit: 12 } as const
 export const TYPES: QuestionType[] = ['choice', 'tf', 'type', 'slider', 'order', 'poll', 'cloud']
+
+/** Library metadata: who can find the quiz, and how to file it. */
+export const VISIBILITIES = ['private', 'link', 'public'] as const
+export const SUBJECTS = ['general', 'history', 'science', 'math', 'languages', 'literature', 'arts', 'nature', 'cinema', 'sport', 'tech', 'business', 'fun'] as const
+export const LEVELS = ['all', 'primary', 'middle', 'high', 'adult'] as const
+export type Visibility = (typeof VISIBILITIES)[number]
+export type Subject = (typeof SUBJECTS)[number]
+export type Level = (typeof LEVELS)[number]
+export type Meta = { visibility: Visibility; subject: Subject; level: Level }
+export type Draft = Omit<Quiz, 'id'> & Meta
+const oneOf = <T extends string>(list: readonly T[], x: unknown, fallback: T): T => (list.includes(x as T) ? (x as T) : fallback)
 export const TIMES = [5, 10, 20, 30, 45, 60, 90, 120] as const
 export const DEFAULT_TIME = 20
 
@@ -58,7 +69,7 @@ export function cleanQuestion(x: unknown): Question {
  * What the editor sends, made safe to store: right types, bounded lengths, unknown fields dropped.
  * A draft may still be incomplete (empty texts, no correct answer): see `problems`.
  */
-export function cleanQuiz(x: unknown): Omit<Quiz, 'id'> {
+export function cleanQuiz(x: unknown): Draft {
   const q = obj(x)
   const questions = (Array.isArray(q.questions) ? q.questions : []).slice(0, QUIZ_LIMITS.questions).map(cleanQuestion)
   return {
@@ -66,6 +77,9 @@ export function cleanQuiz(x: unknown): Omit<Quiz, 'id'> {
     description: text(q.description, QUIZ_LIMITS.description),
     lang: (q.lang === 'en' ? 'en' : 'fr') as Lang,
     questions: questions.length ? questions : [newChoice()],
+    visibility: oneOf(VISIBILITIES, q.visibility, 'private'),
+    subject: oneOf(SUBJECTS, q.subject, 'general'),
+    level: oneOf(LEVELS, q.level, 'all'),
   }
 }
 
