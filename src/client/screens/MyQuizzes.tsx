@@ -13,11 +13,11 @@ import { useLaunch } from '@/lib/launch'
 import { cn } from '@/lib/utils'
 import { Loading, useRequireMe } from './Auth'
 
-type Item = { id: string; title: string; lang: 'fr' | 'en'; count: number; playable: boolean; updatedAt: string }
+type Item = { id: string; title: string; lang: 'fr' | 'en'; count: number; playable: boolean; visibility: 'private' | 'link' | 'public'; updatedAt: string }
 
 export function MyQuizzes() {
   const me = useRequireMe()
-  const { t, err, lang } = useI18n()
+  const { t, d, err, lang } = useI18n()
   const nav = useNavigate()
   const { launch, busy } = useLaunch()
   const [items, setItems] = useState<Item[] | null>(null)
@@ -88,6 +88,7 @@ export function MyQuizzes() {
               <li key={q.id} className="neo flex animate-rise flex-col overflow-hidden bg-card" style={{ animationDelay: `${i * 50}ms` }}>
                 <div className={cn('relative flex h-20 items-center justify-center border-b-3 border-ink', ANSWER_STYLES[i % 4].bg)}>
                   <AnswerSymbol tf={false} i={i % 4} className="size-12" />
+                  <span className="neo absolute top-2 left-2 bg-card px-2 py-0.5 text-sm font-bold shadow-neo-sm">{d.meta.visibility[q.visibility]}</span>
                   <span className={cn('neo absolute top-2 right-2 px-2 py-0.5 text-sm font-bold shadow-neo-sm', q.playable ? 'bg-good' : 'bg-card')}>
                     {q.playable ? t('quizzes.ready') : t('quizzes.incomplete')}
                   </span>

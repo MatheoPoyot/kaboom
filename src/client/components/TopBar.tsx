@@ -1,4 +1,4 @@
-import { LibraryBig, LogIn, UserRound } from 'lucide-react'
+import { BookOpen, LibraryBig, LogIn, ShieldCheck, UserRound } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { setLang, useI18n } from '@/i18n'
@@ -29,15 +29,29 @@ const chip = 'neo flex h-10 items-center gap-1.5 bg-card px-3 font-display text-
 function AccountLinks() {
   const { t } = useI18n()
   const me = useMe()
+  const library = (
+    <Link to="/library" className={chip} title={t('nav.library')}>
+      <BookOpen className="size-4" aria-hidden="true" /> <span className="max-md:sr-only">{t('nav.library')}</span>
+    </Link>
+  )
   if (me === undefined) return null
   if (!me)
     return (
-      <Link to="/login" className={chip}>
-        <LogIn className="size-4" /> {t('nav.login')}
-      </Link>
+      <>
+        {library}
+        <Link to="/login" className={chip} title={t('nav.login')}>
+          <LogIn className="size-4" aria-hidden="true" /> <span className="whitespace-nowrap max-sm:sr-only">{t('nav.login')}</span>
+        </Link>
+      </>
     )
   return (
     <>
+      {library}
+      {me.admin && (
+        <Link to="/admin" className={chip} title={t('nav.admin')}>
+          <ShieldCheck className="size-4" aria-hidden="true" /> <span className="max-md:sr-only">{t('nav.admin')}</span>
+        </Link>
+      )}
       <Link to="/quizzes" className={cn(chip, 'bg-yellow')}>
         <LibraryBig className="size-4" /> <span className="max-sm:sr-only">{t('nav.myQuizzes')}</span>
       </Link>

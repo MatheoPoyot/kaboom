@@ -1,4 +1,4 @@
-import { ArrowRight, Presentation } from 'lucide-react'
+import { ArrowRight, BookOpen, Presentation } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { ANSWER_STYLES, AnswerSymbol } from '@/components/Answer'
@@ -78,11 +78,16 @@ export function Home() {
               <h2 className="text-2xl font-bold">{t('home.hostTitle')}</h2>
               <p className="mt-1 text-lg">{t('home.hostText')}</p>
             </div>
-            <Button asChild variant="secondary" size="lg">
-              <Link to="/host">
-                <Presentation /> {t('home.host')}
+            <div className="flex flex-col gap-3">
+              <Button asChild variant="secondary" size="lg">
+                <Link to="/host">
+                  <Presentation /> {t('home.host')}
+                </Link>
+              </Button>
+              <Link to="/library" className="flex items-center justify-center gap-2 font-display font-semibold underline underline-offset-4">
+                <BookOpen className="size-5" aria-hidden="true" /> {t('library.browse')}
               </Link>
-            </Button>
+            </div>
           </section>
         </div>
         <p className="text-center font-bold text-muted-ink">{t('app.free')}</p>
