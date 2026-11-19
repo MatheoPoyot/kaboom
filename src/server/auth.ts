@@ -32,16 +32,16 @@ export const COOKIE = PROD ? '__Host-kaboom' : 'kaboom'
 const cookieOpts = { httpOnly: true, sameSite: 'lax' as const, secure: PROD, path: '/' }
 export const cookieToken = (header?: string) => header?.split(/;\s*/).find((c) => c.startsWith(COOKIE + '='))?.slice(COOKIE.length + 1)
 
-export type User = { id: number; email: string; name: string; lang: Lang }
+export type User = { id: number; email: string; name: string; lang: Lang; admin: boolean }
 /** What the browser gets: never the id. */
-const pub = (u: User) => ({ name: u.name, email: u.email, lang: u.lang })
+const pub = (u: User) => ({ name: u.name, email: u.email, lang: u.lang, ...(u.admin && { admin: true }) })
 
 export async function userFromCookie(header?: string): Promise<User | undefined> {
   const token = cookieToken(header)
   if (!token || !db) return undefined
   return one<User>(
-    `SELECT u.id, u.email, u.name, u.lang FROM sessions s JOIN users u ON u.id = s.user_id
-     WHERE s.token = $1 AND s.expires_at > now() AND u.verified_at IS NOT NULL`,
+    `SELECT u.id, u.email, u.name, u.lang, u.admin FROM sessions s JOIN users u ON u.id = s.user_id
+     WHERE s.token = $1 AND s.expires_at > now() AND u.verified_at IS NOT NULL AND u.banned_at IS NULL`,
     [sha(token)],
   )
 }
@@ -113,6 +113,13 @@ export async function needUser(req: Request, res: Response, next: NextFunction) 
   next()
 }
 
+export async function needAdmin(req: Request, res: Response, next: NextFunction) {
+  const u = await userFromCookie(req.headers.cookie)
+  if (!u?.admin) return fail(res, 403, 'notAdmin')
+  res.locals.user = u
+  next()
+}
+
 export const auth = express.Router()
 auth.use((_req, res, next) => (db ? next() : fail(res, 503, 'noDatabase')))
 
@@ -165,7 +172,7 @@ auth.post('/verify', async (req, res) => {
     `UPDATE users SET verified_at = coalesce(verified_at, now()),
        name = CASE WHEN verified_at IS NULL THEN coalesce($2, name) ELSE name END,
        password = CASE WHEN verified_at IS NULL THEN coalesce($3, password) ELSE password END
-     WHERE id = $1 RETURNING id, name, email, lang`,
+     WHERE id = $1 RETURNING id, name, email, lang, admin`,
     [t.user_id, name, hash],
   ))!
   // the links of the other sign-ups made with this address are void
@@ -176,12 +183,16 @@ auth.post('/verify', async (req, res) => {
 
 auth.post('/login', async (req, res) => {
   const email = emailOf(req.body?.email)
-  const u = await one<User & { password: string; verified_at: Date | null }>('SELECT id, email, name, lang, password, verified_at FROM users WHERE email = $1', [email])
+  const u = await one<User & { password: string; verified_at: Date | null; banned_at: Date | null }>(
+    'SELECT id, email, name, lang, admin, password, verified_at, banned_at FROM users WHERE email = $1',
+    [email],
+  )
   const ok = await tryPassword(req.body?.password, u?.password ?? FAKE, [[loginIp, ipOf(req)], [loginEmail, email]])
   if (ok === 'tooMany') return fail(res, 429, 'tooManyTries')
   if (!u || !ok) return fail(res, 401, 'badLogin')
   // only after the right password: nobody learns who signed up
   if (!u.verified_at) return fail(res, 403, 'notVerified')
+  if (u.banned_at) return fail(res, 403, 'banned')
   if (req.body?.lang === 'fr' || req.body?.lang === 'en') {
     u.lang = req.body.lang
     await db!.query('UPDATE users SET lang = $2 WHERE id = $1', [u.id, u.lang])
@@ -212,7 +223,8 @@ auth.post('/reset', async (req, res) => {
   if (!t) return fail(res, 400, 'badLink')
   await changePassword(t.user_id, req.body.password)
   // opening the link proves the address is theirs
-  const u = (await one<User>('UPDATE users SET verified_at = coalesce(verified_at, now()) WHERE id = $1 RETURNING id, name, email, lang', [t.user_id]))!
+  const u = (await one<User & { banned_at: Date | null }>('UPDATE users SET verified_at = coalesce(verified_at, now()) WHERE id = $1 RETURNING id, name, email, lang, admin, banned_at', [t.user_id]))!
+  if (u.banned_at) return fail(res, 403, 'banned')
   await openSession(res, u.id)
   res.json({ user: pub(u) })
 })

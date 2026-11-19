@@ -150,3 +150,95 @@ test('quizzes: owner only, drafts saved, launched only when complete, snapshot w
   assert.deepEqual((await ana.call('POST', '/api/auth/delete', { password: 'encore-un-3' })).body, { ok: true })
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM quizzes')).rows[0].n, 0)
 })
+
+/** A host with a verified account, logged in. */
+async function host(name: string, email: string) {
+  const b = browser()
+  await b.call('POST', '/api/auth/signup', { name, email, password: 'motdepasse1' })
+  await b.call('POST', '/api/auth/verify', { token: linkIn(email) })
+  return b
+}
+const quiz = (extra: object) => ({
+  title: 'La Révolution française', description: 'Dates et personnages', lang: 'fr', subject: 'history', level: 'middle',
+  questions: [{ type: 'choice', text: 'Prise de la Bastille ?', answers: [{ text: '1789', correct: true }, { text: '1815' }] }, { type: 'type', text: 'Roi guillotiné ?', accepted: ['Louis XVI'] }],
+  ...extra,
+})
+
+test('library: only complete public quizzes, search without accents, filters, previews without answers', { skip }, async () => {
+  const ana = await host('Ana', 'ana2@ecole.fr')
+  const anon = browser()
+  const make = async (extra: object) => {
+    const { id } = (await ana.call('POST', '/api/quizzes', {})).body
+    await ana.call('PUT', `/api/quizzes/${id}`, quiz(extra))
+    return id as string
+  }
+  const pub = await make({ visibility: 'public' })
+  const draft = await make({ visibility: 'public', title: 'Brouillon', questions: [{ type: 'choice', text: '' }] })
+  const linked = await make({ visibility: 'link', title: 'Par lien' })
+  const priv = await make({ title: 'Secret' })
+
+  const list = async (qs = '') => (await anon.call('GET', `/api/library?${qs}`)).body.quizzes.map((q: any) => q.id)
+  assert.deepEqual(await list(), [pub], 'drafts, link-only and private quizzes are not listed')
+  assert.deepEqual(await list('q=REVOLUTION francaise'), [pub])
+  assert.deepEqual(await list('q=napoleon'), [])
+  assert.deepEqual(await list('subject=history&level=middle&lang=fr'), [pub])
+  assert.deepEqual(await list('subject=math'), [])
+  assert.ok(draft)
+
+  const preview = (await anon.call('GET', `/api/library/${pub}`)).body
+  assert.deepEqual(preview.questions, [{ type: 'choice', text: 'Prise de la Bastille ?' }, { type: 'type', text: 'Roi guillotiné ?' }])
+  assert.equal(JSON.stringify(preview).includes('Louis XVI'), false, 'never the answers')
+  assert.equal(preview.author, 'Ana')
+  assert.equal((await anon.call('GET', `/api/library/${linked}`)).body.title, 'Par lien', 'reachable by its link')
+  assert.equal((await anon.call('GET', `/api/library/${priv}`)).status, 404)
+
+  // Anybody can launch a shared quiz without an account; never a private one.
+  const s = io(base, { transports: ['websocket'], forceNew: true })
+  socks.push(s)
+  const ask = (ev: string, p: unknown) => s.emitWithAck(ev, p) as Promise<any>
+  assert.match((await ask('host:create', { quizId: linked })).pin, /^\d{6}$/)
+  assert.equal((await ask('host:create', { quizId: priv })).error, 'noQuiz')
+})
+
+test('likes, copies, reports that hide a quiz, moderation and bans', { skip }, async () => {
+  const ana = browser()
+  await ana.call('POST', '/api/auth/login', { email: 'ana2@ecole.fr', password: 'motdepasse1' })
+  const bob = await host('Bob', 'bob@ecole.fr')
+  const [pub] = (await bob.call('GET', '/api/library')).body.quizzes.map((q: any) => q.id)
+  assert.equal((await browser().call('POST', `/api/library/${pub}/like`)).status, 401)
+  assert.deepEqual((await bob.call('POST', `/api/library/${pub}/like`)).body, { liked: true, likes: 1 })
+  assert.deepEqual((await bob.call('POST', `/api/library/${pub}/like`)).body, { liked: false, likes: 0 })
+  await bob.call('POST', `/api/library/${pub}/like`)
+
+  const copy = (await bob.call('POST', `/api/library/${pub}/duplicate`)).body.id
+  const mine = (await bob.call('GET', '/api/quizzes')).body
+  assert.deepEqual(mine.map((q: any) => [q.id, q.visibility, q.playable]), [[copy, 'private', true]])
+
+  // Three different addresses report it: hidden until a moderator decides.
+  const report = (ip: string) => browser().call('POST', `/api/library/${pub}/report`, { reason: 'inappropriate', details: 'Pas pour des élèves' }, { 'x-forwarded-for': ip })
+  await report('10.0.0.1')
+  await report('10.0.0.1')
+  await report('10.0.0.2')
+  assert.equal((await bob.call('GET', '/api/library')).body.quizzes.length, 1, 'two addresses are not enough')
+  await report('10.0.0.3')
+  assert.equal((await bob.call('GET', '/api/library')).body.quizzes.length, 0)
+
+  assert.equal((await bob.call('GET', '/api/admin')).status, 403)
+  await pool.query(`UPDATE users SET admin = true WHERE email = 'bob@ecole.fr'`)
+  assert.equal((await bob.call('GET', '/api/auth/me')).body.user.admin, true)
+  const queue = (await bob.call('GET', '/api/admin')).body
+  assert.equal(queue[0].id, pub)
+  assert.equal(queue[0].reports.length, 4)
+  await bob.call('POST', `/api/admin/quizzes/${pub}/hide`, { hidden: false })
+  assert.equal((await bob.call('GET', '/api/library')).body.quizzes.length, 1, 'put back')
+  assert.equal((await bob.call('GET', '/api/admin')).body.length, 0, 'reports handled')
+
+  // Ban: no more login, sessions gone, shared quizzes gone, cannot be launched.
+  await bob.call('POST', `/api/admin/quizzes/${pub}/ban`)
+  assert.equal((await ana.call('GET', '/api/auth/me')).body.user, null)
+  assert.equal((await browser().call('POST', '/api/auth/login', { email: 'ana2@ecole.fr', password: 'motdepasse1' })).body.error, 'banned')
+  assert.equal((await bob.call('GET', '/api/library')).body.quizzes.length, 0)
+  const s = io(base, { transports: ['websocket'], forceNew: true })
+  socks.push(s)
+  assert.equal(((await s.emitWithAck('host:create', { quizId: pub })) as any).error, 'noQuiz')
+})

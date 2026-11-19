@@ -21,7 +21,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
   }
 }
 
-export type Me = { name: string; email: string; lang: 'fr' | 'en' }
+export type Me = { name: string; email: string; lang: 'fr' | 'en'; admin?: boolean }
 
 // undefined: not known yet; null: logged out.
 let me: Me | null | undefined

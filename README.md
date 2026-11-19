@@ -6,6 +6,13 @@ Style « Pop Néo-brutal » (voir [design-system/kaboom/MASTER.md](design-system
 
 ## Ce qui marche
 
+### Lot 5 : bibliothèque et modération
+- **Partage** dans l'éditeur : privé, par lien (non listé) ou public, avec une matière et un niveau. Seuls les quiz complets apparaissent dans la bibliothèque.
+- **Bibliothèque** (`/library`) : recherche sans accents ni majuscules, filtres matière / niveau / langue, tri « Populaires » (parties jouées + « j'aime ») ou « Récents ». Tout le monde peut lancer un quiz partagé, même sans compte.
+- **Aperçu** (`/q/…`) : les questions, jamais les réponses (un élève ne peut pas tricher). « J'aime » et « Copier dans mes quiz » pour les animateurs connectés.
+- **Signalement** sans compte (5 par heure et par adresse) : 3 adresses différentes masquent le quiz en attendant un modérateur.
+- **Modération** (`/admin`) : quiz signalés ou masqués, masquer / remettre en ligne, ignorer les signalements, bannir l'auteur (plus de connexion, ses quiz partagés disparaissent). Donner le rôle : `DATABASE_URL=… npm run admin -- adresse@exemple.fr` (`--remove` pour le retirer).
+
 ### Lot 4 : équipes, télécommande, réactions
 - **Équipes** (2 à 6, noms rigolos) : réparties au hasard et équilibrées (bouton « Mélanger »), ou choisies par les joueurs sur leur téléphone. Ceux qui n'ont pas choisi et les retardataires vont dans la plus petite équipe. L'animateur clique sur un joueur pour le changer d'équipe ou l'exclure. Score d'équipe = moyenne de ses membres (équitable si les tailles diffèrent), classement et podium des équipes.
 - **Télécommande** : un QR à usage unique (2 minutes) ouvre `/remote/…` sur le téléphone de l'animateur : suivant/passer, pause, verrouiller, exclure, terminer. Le grand écran affiche les télécommandes connectées et peut les déconnecter (le jeton de l'animateur change).

@@ -11,6 +11,10 @@ import {
   CloudOff,
   Copy,
   FileSpreadsheet,
+  Globe,
+  Link2,
+  Lock,
+  Share2,
   Keyboard,
   ListChecks,
   Loader2,
@@ -25,8 +29,8 @@ import {
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
-import { cleanQuestion, cleanQuiz, newQuestion, problems, QUIZ_LIMITS, TIMES, TYPES, type Problem } from '@shared/quiz.ts'
-import type { Mult, Question, QuestionType, Quiz } from '@shared/types.ts'
+import { cleanQuestion, cleanQuiz, LEVELS, newQuestion, problems, QUIZ_LIMITS, SUBJECTS, TIMES, TYPES, VISIBILITIES, type Draft, type Problem } from '@shared/quiz.ts'
+import type { Mult, Question, QuestionType } from '@shared/types.ts'
 import { AnswerSymbol, ORDER_COLORS, styleOf } from '@/components/Answer'
 import { Message } from '@/components/Message'
 import { TopBar } from '@/components/TopBar'
@@ -39,7 +43,6 @@ import { cn } from '@/lib/utils'
 import { Loading, useRequireMe } from './Auth'
 import { ImportDialog } from './ImportDialog'
 
-type Draft = Omit<Quiz, 'id'>
 type Status = 'saved' | 'saving' | 'error'
 
 /** Autosave: the last change is sent 700 ms after typing stops, and on leaving the page. */
@@ -83,7 +86,7 @@ export function Editor() {
   const me = useRequireMe()
   const { id = '' } = useParams()
   const [params, setParams] = useSearchParams()
-  const { t, err } = useI18n()
+  const { t, d, err } = useI18n()
   const { launch, busy } = useLaunch()
   const [quiz, setQuiz] = useState<Draft | null>(null)
   const [missing, setMissing] = useState('')
@@ -202,6 +205,59 @@ export function Editor() {
                 onChange={(e) => change({ ...quiz, description: e.target.value })}
                 className="resize-none rounded-lg border-2 border-ink bg-bg p-2 font-sans text-base font-normal outline-none focus-visible:shadow-neo-sm"
               />
+            </label>
+          </div>
+          <div className="neo flex flex-col gap-3 bg-card p-3">
+            <h2 className="flex items-center gap-2 font-display text-lg font-bold">
+              <Share2 className="size-5" aria-hidden="true" /> {t('meta.sharing')}
+            </h2>
+            <div role="radiogroup" aria-label={t('meta.sharing')} className="grid grid-cols-3 gap-1 rounded-neo border-2 border-ink bg-bg p-1">
+              {VISIBILITIES.map((v) => {
+                const Icon = { private: Lock, link: Link2, public: Globe }[v]
+                return (
+                  <button
+                    key={v}
+                    type="button"
+                    role="radio"
+                    aria-checked={quiz.visibility === v}
+                    onClick={() => change({ ...quiz, visibility: v })}
+                    className={cn('flex flex-col items-center gap-0.5 rounded-[9px] p-1.5 font-display text-sm font-semibold', quiz.visibility === v ? 'bg-turquoise shadow-[inset_0_0_0_2px_var(--ink)]' : 'hover:bg-ink/5')}
+                  >
+                    <Icon className="size-4" aria-hidden="true" /> {d.meta.visibility[v]}
+                  </button>
+                )
+              })}
+            </div>
+            <p className="text-sm text-muted-ink">{d.meta.visibilityHint[quiz.visibility]}</p>
+            {quiz.visibility === 'public' && probs.length > 0 && <p className="text-sm font-bold">{t('meta.notListed')}</p>}
+            {quiz.visibility !== 'private' && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => navigator.clipboard.writeText(`${location.origin}/q/${id}`).then(() => toast.success(t('meta.copied')), () => toast.error(`${location.origin}/q/${id}`))}
+              >
+                <Link2 /> {t('meta.copyLink')}
+              </Button>
+            )}
+            <label className="flex items-center justify-between gap-2 font-display font-semibold">
+              {t('meta.subject')}
+              <Select value={quiz.subject} onChange={(e) => change({ ...quiz, subject: e.target.value as Draft['subject'] })} className="h-10 max-w-40">
+                {SUBJECTS.map((s) => (
+                  <option key={s} value={s}>
+                    {d.meta.subjects[s]}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            <label className="flex items-center justify-between gap-2 font-display font-semibold">
+              {t('meta.level')}
+              <Select value={quiz.level} onChange={(e) => change({ ...quiz, level: e.target.value as Draft['level'] })} className="h-10 max-w-40">
+                {LEVELS.map((l) => (
+                  <option key={l} value={l}>
+                    {d.meta.levels[l]}
+                  </option>
+                ))}
+              </Select>
             </label>
           </div>
           <h2 className="font-display text-xl font-bold">

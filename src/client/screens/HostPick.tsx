@@ -1,4 +1,4 @@
-import { Loader2, Pencil, Play, Plus } from 'lucide-react'
+import { BookOpen, Loader2, Pencil, Play, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import type { Lang } from '@shared/types.ts'
@@ -77,7 +77,14 @@ export function HostPick() {
               </Button>
             </div>
             {mine.length > 0 && <ul className="mt-4 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">{mine.map((q, i) => card(q, i + 2))}</ul>}
-            <h2 className="mt-12 text-2xl font-bold">{t('quizzes.demos')}</h2>
+            <div className="mt-12 flex flex-wrap items-center gap-3">
+              <h2 className="mr-auto text-2xl font-bold">{t('quizzes.demos')}</h2>
+              <Button asChild variant="violet" size="sm">
+                <Link to="/library">
+                  <BookOpen /> {t('library.browse')}
+                </Link>
+              </Button>
+            </div>
             <ul className="mt-4 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">{local.map(card)}</ul>
             {others.length > 0 && (
               <>
