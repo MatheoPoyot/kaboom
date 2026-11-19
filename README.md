@@ -109,6 +109,16 @@ Test de charge (100 joueurs simulés, serveur lancé avec `npm run build && npm 
 npm run load
 ```
 
+## Mise en ligne
+
+Tout est dans [deploy/README.md](deploy/README.md) : DNS, base et rôles PostgreSQL, secrets, premier envoi, Nginx + HTTPS, e-mails (Postfix + DKIM), rôle de modérateur. Ensuite, chaque mise à jour se fait depuis le PC :
+
+```bash
+deploy/deploy.sh
+```
+
+Le script teste et compile sur le PC (le VPS n'a qu'1 Go de RAM), envoie les fichiers, installe les dépendances de production, joue les migrations avec le rôle propriétaire et redémarre l'app avec PM2 sans perdre les parties en cours.
+
 ## Feuille de route
 
 1. Première partie jouable
@@ -116,4 +126,4 @@ npm run load
 3. Réponse tapée, curseur, remettre dans l'ordre, sondage, nuage de mots
 4. Équipes, télécommande sur téléphone, réactions emoji
 5. Bibliothèque publique et modération
-6. Mise en ligne sur kaboom.matheopoyot.fr
+6. Mise en ligne sur kaboom.matheopoyot.fr (fichiers prêts, voir ci-dessus)
