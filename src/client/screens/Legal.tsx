@@ -5,7 +5,7 @@ import { useI18n } from '@/i18n'
 // Éditeur, contact et hébergeur : un champ vide s'affiche surligné « à compléter ».
 const PUBLISHER = 'Mathéo Poyot'
 const CONTACT = 'matpoy2729@gmail.com'
-const HOST = 'OVH SAS, 2 rue Kellermann, 59100 Roubaix, France'
+const HOST = 'PulseHeberg SAS, 9 boulevard de Strasbourg, 83000 Toulon, France'
 
 /** Highlighted until the owner fills it in. */
 const Todo = ({ value, children }: { value: string; children: ReactNode }) => (value ? <>{value}</> : <mark className="rounded bg-yellow px-1 font-bold">{children}</mark>)
