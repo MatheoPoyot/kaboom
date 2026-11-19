@@ -6,6 +6,11 @@ Style « Pop Néo-brutal » (voir [design-system/kaboom/MASTER.md](design-system
 
 ## Ce qui marche
 
+### Lot 4 : équipes, télécommande, réactions
+- **Équipes** (2 à 6, noms rigolos) : réparties au hasard et équilibrées (bouton « Mélanger »), ou choisies par les joueurs sur leur téléphone. Ceux qui n'ont pas choisi et les retardataires vont dans la plus petite équipe. L'animateur clique sur un joueur pour le changer d'équipe ou l'exclure. Score d'équipe = moyenne de ses membres (équitable si les tailles diffèrent), classement et podium des équipes.
+- **Télécommande** : un QR à usage unique (2 minutes) ouvre `/remote/…` sur le téléphone de l'animateur : suivant/passer, pause, verrouiller, exclure, terminer. Le grand écran affiche les télécommandes connectées et peut les déconnecter (le jeton de l'animateur change).
+- **Réactions** : 6 emojis envoyés depuis les téléphones flottent sur le grand écran (pas pendant les questions, une par seconde et par joueur au plus).
+
 ### Lot 3 : tous les types de questions
 - **Réponse tapée** : jusqu'à 5 orthographes acceptées. Majuscules, accents, ponctuation, « le/la/the » et une faute de frappe (mots de 5 lettres et plus, jamais dans un nombre) ne comptent pas. Le grand écran montre la bonne réponse et les autres réponses les plus fréquentes (filtrées).
 - **Curseur / estimation** : un nombre entier entre un minimum et un maximum, avec une marge. Dans la marge, de 100 % des points (pile) à 50 % (au bord). Le grand écran place chaque estimation sur une ligne.

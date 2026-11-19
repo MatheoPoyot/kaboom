@@ -30,7 +30,17 @@ export type Avatar = { body: number; color: number; eyes: number; mouth: number;
 
 export type Phase = 'lobby' | 'question' | 'reveal' | 'board' | 'podium'
 
-export type PublicPlayer = { id: string; name: string; avatar: Avatar; score: number; connected: boolean }
+/** `team`: index of the player's team in team mode (undefined: no team yet, or solo game). */
+export type PublicPlayer = { id: string; name: string; avatar: Avatar; score: number; connected: boolean; team?: number }
+
+/** Team mode: `count` teams, filled at random (balanced) or picked by the players. `offset` varies the funny names. */
+export type Teams = { mode: 'random' | 'choose'; count: number; offset: number }
+/** A team's score is the average of its members' scores: fair between teams of different sizes. */
+export type TeamRank = { id: number; size: number; score: number; prevScore: number; rank: number; prevRank?: number }
+export const TEAM_LIMITS = { min: 2, max: 6 } as const
+
+/** Reactions players send to the big screen (content, not interface icons). */
+export const REACTIONS = ['👏', '😂', '😮', '😍', '🔥', '🎉'] as const
 
 /** What everybody may see of the current question: never which answers are correct. */
 export type QuestionView = {
@@ -71,6 +81,11 @@ export type HostView = {
   reveal?: Reveal
   /** board and podium phases */
   ranking?: Ranked[]
+  teams: Teams | null
+  /** board and podium phases, team mode */
+  teamRanking?: TeamRank[]
+  /** phones currently connected as remote controls */
+  remotes: number
   now: number
 }
 
@@ -105,6 +120,9 @@ export type PlayerView = {
   result?: PlayerResult
   /** the player just ahead, from the board phase on */
   ahead?: { name: string; gap: number }
+  teams: Teams | null
+  /** board and podium phases, team mode: how my team is doing */
+  myTeam?: TeamRank & { of: number }
   now: number
 }
 

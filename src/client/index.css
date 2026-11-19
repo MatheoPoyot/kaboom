@@ -20,6 +20,7 @@
 @theme inline {
   --font-sans: "Nunito", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Fredoka", "Nunito", ui-sans-serif, system-ui, sans-serif;
+  --font-emoji: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoji Mozilla", sans-serif;
   --color-bg: var(--bg);
   --color-ink: var(--ink);
   --color-card: var(--card);
@@ -41,6 +42,7 @@
   --animate-rise: rise 0.3s var(--ease-bounce) both;
   --animate-wobble: wobble 2.4s ease-in-out infinite;
   --animate-grow: grow 0.7s var(--ease-bounce) both;
+  --animate-float-up: float-up 2.8s ease-out forwards;
 
   @keyframes pop {
     from { opacity: 0; transform: scale(0.6); }
@@ -53,6 +55,12 @@
   @keyframes wobble {
     0%, 100% { transform: rotate(-3deg) translateY(0); }
     50% { transform: rotate(3deg) translateY(-6px); }
+  }
+  @keyframes float-up {
+    0% { opacity: 0; transform: translateY(0) scale(0.6); }
+    15% { opacity: 1; transform: translateY(-8vh) scale(1.1) rotate(-8deg); }
+    60% { transform: translateY(-40vh) scale(1) rotate(8deg); }
+    100% { opacity: 0; transform: translateY(-70vh) scale(1.2) rotate(-4deg); }
   }
   @keyframes grow {
     from { transform: scaleY(0); }

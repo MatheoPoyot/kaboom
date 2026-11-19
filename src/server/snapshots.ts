@@ -2,7 +2,7 @@ import { db } from './db.ts'
 import type { Room } from './game.ts'
 
 /** Bump when the shape of Room changes: older snapshots are then dropped at restore instead of misread. */
-const VERSION = 2
+const VERSION = 3
 const timers = new Map<string, NodeJS.Timeout>()
 const gone = new WeakSet<Room>()
 

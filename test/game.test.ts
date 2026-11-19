@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { findDemo } from '../src/shared/demo.ts'
-import { addPlayer, advance, allAnswered, hostView, kick, LEAD, newRoom, playerView, replay, submit, togglePause } from '../src/server/game.ts'
+import { addPlayer, advance, allAnswered, chooseTeam, hostView, kick, LEAD, moveToTeam, newRoom, playerView, replay, setTeams, submit, teamRanking, togglePause } from '../src/server/game.ts'
 
 const av = { body: 0, color: 0, eyes: 0, mouth: 0, hat: 0 }
 const setup = () => {
@@ -143,4 +143,52 @@ test('every type: answers checked, order shuffled for everybody, reveal and solu
   submit(r, c.id, 'merde', LEAD)
   advance(r, LEAD)
   assert.deepEqual(hostView(r, 0).reveal, { kind: 'cloud', words: [{ text: 'Génial', count: 2 }] })
+})
+
+test('teams: balanced at random, picked by players, late comers, average score', () => {
+  const r = newRoom('111111', findDemo('general-fr')!, '1.1.1.1', 0)
+  const ps = ['A', 'B', 'C', 'D', 'E'].map((n, i) => addPlayer(r, n, av, `8.8.8.${i}`, 0))
+  setTeams(r, 'random', 2)
+  const sizes = () => [0, 1, 2].map((t) => r.players.filter((p) => p.team === t).length)
+  assert.deepEqual(sizes().slice(0, 2).sort(), [2, 3])
+  addPlayer(r, 'F', av, '8.8.8.9', 0)
+  assert.deepEqual(sizes().slice(0, 2), [3, 3], 'a newcomer joins the smallest team')
+  setTeams(r, 'random', 9)
+  assert.equal(r.teams!.count, 6, 'at most 6 teams')
+
+  // players choose; whoever did not choose is placed when the game starts
+  setTeams(r, 'choose', 3)
+  assert.ok(r.players.every((p) => p.team === undefined || p.team < 3))
+  for (const p of r.players) p.team = undefined
+  chooseTeam(r, ps[0].id, 2)
+  chooseTeam(r, ps[1].id, 2)
+  throws(() => chooseTeam(r, ps[2].id, 3), 'closed')
+  moveToTeam(r, ps[1].id, 0)
+  advance(r, 0)
+  assert.ok(r.players.every((p) => p.team !== undefined))
+  assert.deepEqual(sizes(), [2, 2, 2])
+  throws(() => chooseTeam(r, ps[0].id, 1), 'closed')
+  throws(() => setTeams(r, 'random', 2), 'closed')
+  addPlayer(r, 'G', av, '8.8.8.10', 0)
+  assert.ok(r.players.at(-1)!.team !== undefined, 'a late comer gets a team')
+
+  // average, not sum: a team of 3 does not beat a team of 2 just by size
+  for (const p of r.players) p.score = 0
+  ps[0].score = 900
+  const t0 = ps[0].team!
+  const mates = r.players.filter((p) => p.team === t0)
+  const ranked = teamRanking(r)
+  assert.equal(ranked[0].id, t0)
+  assert.equal(ranked[0].score, Math.round(900 / mates.length))
+  advance(r, LEAD)
+  advance(r, 0)
+  assert.deepEqual(playerView(r, ps[0].id, 0)!.myTeam, { ...teamRanking(r)[0], of: teamRanking(r).length })
+})
+
+test('solo again: teams off clears every team', () => {
+  const r = newRoom('222222', findDemo('general-fr')!, '1.1.1.1', 0)
+  addPlayer(r, 'A', av, '1.2.3.4', 0)
+  setTeams(r, 'random', 2)
+  setTeams(r, 'off', 0)
+  assert.deepEqual([r.teams, r.players[0].team, teamRanking(r)], [null, undefined, []])
 })

@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowRight, ArrowUp, Check, Dices, Flame, Loader2, Minus, PartyPopper, Pause, Plus, Send, Sparkles, Trophy, UserX, X } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUp, Check, Dices, Flame, Loader2, Minus, PartyPopper, Pause, Plus, Send, Sparkles, Trophy, Users, UserX, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router'
 import { toast } from 'sonner'
@@ -7,6 +7,7 @@ import { AVATAR_PARTS, LIMITS, type Answer, type Avatar as AvatarT, type PlayerV
 import { AnswerTile, ORDER_COLORS } from '@/components/Answer'
 import { Avatar } from '@/components/Avatar'
 import { Message } from '@/components/Message'
+import { ReactionBar } from '@/components/Reactions'
 import { TopBar } from '@/components/TopBar'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -15,6 +16,7 @@ import { boom, pop } from '@/lib/confetti'
 import { useCountUp, useFlip, useNow, useWakeLock } from '@/lib/hooks'
 import { call, useRoom } from '@/lib/socket'
 import { load, store } from '@/lib/store'
+import { teamBg, teamName } from '@/lib/teams'
 import { cn } from '@/lib/utils'
 
 type Profile = { name: string; avatar: AvatarT }
@@ -153,6 +155,7 @@ function PlayerGame({ v, online }: { v: PlayerView; online: boolean }) {
       <header className="flex items-center gap-2 border-b-3 border-ink bg-card px-3 py-2">
         <Avatar a={v.me.avatar} className="size-10" />
         <span className="min-w-0 flex-1 truncate font-display text-lg font-semibold">{v.me.name}</span>
+        {v.teams && v.me.team !== undefined && <TeamChip v={v} />}
         {q && v.phase !== 'podium' && (
           <span className="font-display font-bold">
             {q.index + 1}/{q.total}
@@ -174,18 +177,57 @@ function PlayerGame({ v, online }: { v: PlayerView; online: boolean }) {
         {v.phase === 'reveal' && <Result v={v} />}
         {v.phase === 'board' && <Standing v={v} />}
         {v.phase === 'podium' && <Final v={v} />}
+        {v.phase !== 'question' && <ReactionBar />}
       </main>
     </div>
   )
 }
 
+function TeamChip({ v }: { v: PlayerView }) {
+  const { t, d } = useI18n()
+  return (
+    <span className={cn('neo max-w-32 truncate px-2 py-0.5 text-sm font-bold shadow-neo-sm', teamBg(v.me.team!))} title={t('teams.yours')}>
+      <span className="sr-only">{t('teams.yours')} : </span>
+      {teamName(v.me.team!, v.teams, d.teams.names)}
+    </span>
+  )
+}
+
 function Waiting({ v }: { v: PlayerView }) {
-  const { t } = useI18n()
+  const { t, d } = useI18n()
+  const choosing = v.teams?.mode === 'choose'
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-4 text-center">
-      <Avatar a={v.me.avatar} className="size-40 animate-wobble" />
+      <Avatar a={v.me.avatar} className={cn('animate-wobble', choosing ? 'size-24' : 'size-40')} />
       <h1 className="text-4xl font-bold">{t('play.inGame')}</h1>
-      <p className="text-xl font-bold text-muted-ink">{t('play.lookUp')}</p>
+      {choosing ? (
+        <div role="radiogroup" aria-label={t('teams.pick')} className="flex w-full max-w-sm flex-col gap-2">
+          <p className="font-display text-xl font-semibold">{t('teams.pick')}</p>
+          {Array.from({ length: v.teams!.count }, (_, id) => (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={v.me.team === id}
+              onClick={() => void call('team', { team: id })}
+              className={cn(
+                'neo flex min-h-14 items-center gap-3 px-3 text-left font-display text-lg font-semibold transition-[translate,box-shadow]',
+                teamBg(id),
+                v.me.team === id && 'translate-x-1 translate-y-1 shadow-none ring-4 ring-ink ring-offset-2 ring-offset-bg',
+              )}
+            >
+              <span className="grid size-9 shrink-0 place-items-center rounded-full border-3 border-ink bg-card">{v.me.team === id ? <Check className="size-5" strokeWidth={4} /> : <Users className="size-5" />}</span>
+              {teamName(id, v.teams, d.teams.names)}
+            </button>
+          ))}
+        </div>
+      ) : v.teams && v.me.team !== undefined ? (
+        <p className={cn('neo px-4 py-2 font-display text-2xl font-bold', teamBg(v.me.team))}>
+          {t('teams.yours')} : {teamName(v.me.team, v.teams, d.teams.names)}
+        </p>
+      ) : (
+        <p className="text-xl font-bold text-muted-ink">{t('play.lookUp')}</p>
+      )}
       <p className="neo bg-card px-4 py-1 font-display font-semibold shadow-neo-sm" aria-live="polite">
         {t('lobby.players', { n: v.players })}
       </p>
@@ -522,6 +564,9 @@ function Standing({ v }: { v: PlayerView }) {
       <p className="neo bg-card px-4 py-2 text-xl font-bold shadow-neo-sm">
         {v.ahead ? t('play.behind', { gap: v.ahead.gap, name: v.ahead.name }) : t('play.leading')}
       </p>
+      {v.myTeam && (
+        <p className={cn('neo px-4 py-2 text-xl font-bold', teamBg(v.myTeam.id))}>{t('teams.rank', { rank: ord(v.myTeam.rank), n: v.myTeam.of })}</p>
+      )}
     </div>
   )
 }
@@ -529,7 +574,8 @@ function Standing({ v }: { v: PlayerView }) {
 function Final({ v }: { v: PlayerView }) {
   const { t, ord } = useI18n()
   const [shown, setShown] = useState(false)
-  const top = v.me.rank <= 3
+  // in team mode, the team's result comes first
+  const top = v.myTeam ? v.myTeam.rank === 1 : v.me.rank <= 3
   // Same timing as the podium on the big screen: phones must not spoil the suspense.
   useEffect(() => {
     const id = setTimeout(() => {
@@ -550,6 +596,11 @@ function Final({ v }: { v: PlayerView }) {
     <div className={cn('neo flex flex-1 animate-pop flex-col items-center justify-center gap-4 p-6 text-center', top ? 'bg-yellow' : 'bg-card')} role="status">
       {top && <Trophy className="size-20" />}
       <Avatar a={v.me.avatar} className="size-28" />
+      {v.myTeam && (
+        <p className={cn('neo px-4 py-2 font-display text-2xl font-bold', v.myTeam.rank === 1 ? 'bg-card' : teamBg(v.myTeam.id))}>
+          {v.myTeam.rank === 1 ? t('teams.winner') : t('teams.rank', { rank: ord(v.myTeam.rank), n: v.myTeam.of })}
+        </p>
+      )}
       <h1 className="text-4xl font-bold">{v.me.rank === 1 ? t('play.winner') : t('play.final', { rank: ord(v.me.rank), n: v.players })}</h1>
       <p className="font-display text-3xl font-bold tabular-nums">
         {v.me.score} {t('game.pts')}
