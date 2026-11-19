@@ -2,6 +2,7 @@ export const fr = {
   app: {
     tagline: 'Le quiz en direct qui fait boum.',
     free: 'Gratuit, sans pub, sans compte pour jouer.',
+    legal: 'Mentions légales et confidentialité',
   },
   lang: { label: 'Langue', switchTo: 'English', code: 'EN' },
   home: {

@@ -90,7 +90,12 @@ export function Home() {
             </div>
           </section>
         </div>
-        <p className="text-center font-bold text-muted-ink">{t('app.free')}</p>
+        <p className="text-center font-bold text-muted-ink">
+          {t('app.free')}{' '}
+          <Link to="/legal" className="underline underline-offset-4">
+            {t('app.legal')}
+          </Link>
+        </p>
       </main>
       <Decor />
     </div>
