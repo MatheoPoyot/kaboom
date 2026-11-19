@@ -1,9 +1,9 @@
-import { ArrowDownUp, ArrowRight, Check, Cloud, Expand, Keyboard, Loader2, Lock, LockOpen, Pause, Play, Power, RotateCcw, SkipForward, SlidersHorizontal, Trophy, Users, Volume2, VolumeX, type LucideIcon } from 'lucide-react'
+import { ArrowDownUp, Check, Cloud, Expand, Keyboard, Loader2, Lock, LockOpen, Pause, Play, Power, Shuffle, SlidersHorizontal, Smartphone, Unplug, Users, UserX, Volume2, VolumeX, type LucideIcon } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
-import type { HostView, PublicPlayer, QuestionView, Ranked, Reveal } from '@shared/types.ts'
+import type { HostView, PublicPlayer, QuestionView, Ranked, Reveal, TeamRank } from '@shared/types.ts'
 import { AnswerSymbol, AnswerTile, ORDER_COLORS, styleOf } from '@/components/Answer'
 import { Avatar } from '@/components/Avatar'
 import { Logo } from '@/components/Logo'
@@ -11,15 +11,20 @@ import { Message } from '@/components/Message'
 import { Timer } from '@/components/Timer'
 import { LangSwitch } from '@/components/TopBar'
 import { Button } from '@/components/ui/button'
+import { FloatingReactions } from '@/components/Reactions'
 import { Confirm } from '@/components/ui/confirm'
+import { Dialog } from '@/components/ui/dialog'
+import { Select } from '@/components/ui/field'
 import { useI18n } from '@/i18n'
 import { boom } from '@/lib/confetti'
 import { useCountUp, useFlip, useNow, useWakeLock } from '@/lib/hooks'
 import { call, useRoom } from '@/lib/socket'
+import { teamBg, teamName } from '@/lib/teams'
 import { playMusic, setMuted, sfx, stopMusic, useMuted } from '@/lib/sound'
 import { load, store } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { formatPin } from './Home'
+import { useAct, useMain } from './hostControls'
 
 export function HostGame() {
   const { pin = '' } = useParams()
@@ -43,33 +48,28 @@ export function HostGame() {
   return <Stage v={view} online={online} />
 }
 
-function useAct() {
-  const { err } = useI18n()
-  return async (ev: string, p?: object) => {
-    const r = await call(ev, p)
-    if (r.error) toast.error(err(r.error))
-  }
-}
-
 const fullscreen = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {})
 
 function Stage({ v, online }: { v: HostView; online: boolean }) {
-  const { t } = useI18n()
+  const { t, d } = useI18n()
   const act = useAct()
+  const main = useMain(v)
   const muted = useMuted()
-  const [kickee, setKickee] = useState<PublicPlayer | null>(null)
+  const [picked, setPicked] = useState<PublicPlayer | null>(null)
   const [ending, setEnding] = useState(false)
+  const [remote, setRemote] = useState(false)
   const q = v.question
   const paused = q?.pausedLeft !== undefined
-  const last = !!q && q.index === q.total - 1
-
-  const main = {
-    lobby: { label: t('lobby.start'), Icon: Play, ev: 'host:next', off: !v.players.length },
-    question: { label: t('game.skip'), Icon: SkipForward, ev: 'host:next', off: false },
-    reveal: { label: last ? t('game.podium') : t('game.board'), Icon: last ? Trophy : ArrowRight, ev: 'host:next', off: false },
-    board: { label: t('game.next'), Icon: ArrowRight, ev: 'host:next', off: false },
-    podium: { label: t('game.replay'), Icon: RotateCcw, ev: 'host:replay', off: false },
-  }[v.phase]
+  const teamRows = (list: TeamRank[]) =>
+    list.map((x) => ({
+      ...x,
+      id: `team-${x.id}`,
+      name: teamName(x.id, v.teams, d.teams.names),
+      sub: `${t('teams.members', { n: x.size })} · ${t('teams.average')}`,
+      bg: teamBg(x.id), // a team keeps its own colour on the board
+      visual: (cls: string) => <TeamBadge id={x.id} className={cn(cls, 'bg-card')} />,
+    }))
+  const playerRows = (list: Ranked[]) => list.map((p) => ({ ...p, sub: undefined, visual: (cls: string) => <Avatar a={p.avatar} className={cls} /> }))
 
   // Music follows the phase; the question and podium screens add their own effects.
   useEffect(() => {
@@ -121,6 +121,9 @@ function Stage({ v, online }: { v: HostView; online: boolean }) {
           <span className="neo flex items-center gap-1.5 bg-card px-3 py-1.5 font-display font-bold shadow-neo-sm" aria-label={t('lobby.players', { n: v.players.length })}>
             <Users className="size-5" aria-hidden="true" /> {v.players.length}
           </span>
+          <Button variant={v.remotes ? 'turquoise' : 'secondary'} size="sm" className="shadow-neo-sm" onClick={() => setRemote(true)}>
+            <Smartphone /> <span className="max-lg:sr-only">{v.remotes ? t('remote.connected', { n: v.remotes }) : t('remote.button')}</span>
+          </Button>
           <Button variant="secondary" size="icon" className="size-10 shadow-neo-sm" onClick={() => setMuted(!muted)} aria-label={muted ? t('game.unmute') : t('game.mute')} title={muted ? t('game.unmute') : t('game.mute')}>
             {muted ? <VolumeX /> : <Volume2 />}
           </Button>
@@ -137,11 +140,13 @@ function Stage({ v, online }: { v: HostView; online: boolean }) {
       )}
 
       <main className="relative min-h-0 flex-1 px-4 pt-2 pb-4 sm:px-8">
-        {v.phase === 'lobby' && <Lobby v={v} onKick={setKickee} />}
+        {v.phase === 'lobby' && <Lobby v={v} onPick={setPicked} />}
         {v.phase === 'question' && <QuestionStage v={v} key={q!.index} />}
         {v.phase === 'reveal' && <Reveal v={v} />}
-        {v.phase === 'board' && <Board ranking={v.ranking!} key={q!.index} />}
-        {v.phase === 'podium' && <Podium ranking={v.ranking!} />}
+        {v.phase === 'board' &&
+          (v.teamRanking ? <Board rows={teamRows(v.teamRanking)} title={t('teams.board')} key={q!.index} /> : <Board rows={playerRows(v.ranking!)} title={t('game.board')} key={q!.index} />)}
+        {v.phase === 'podium' &&
+          (v.teamRanking ? <Podium rows={teamRows(v.teamRanking)} title={t('teams.podium')} /> : <Podium rows={playerRows(v.ranking!)} title={t('game.podium')} />)}
         {paused && (
           <div className="absolute inset-0 grid place-items-center bg-bg/70" role="status">
             <span className="neo flex animate-pop items-center gap-3 bg-yellow px-8 py-4 font-display text-5xl font-bold shadow-neo-lg">
@@ -171,23 +176,91 @@ function Stage({ v, online }: { v: HostView; online: boolean }) {
         </Button>
       </footer>
 
-      <Confirm
-        open={!!kickee}
-        onOpenChange={(o) => !o && setKickee(null)}
-        title={t('lobby.kickTitle', { name: kickee?.name ?? '' })}
-        text={t('lobby.kickText')}
-        confirm={t('lobby.kick')}
-        cancel={t('lobby.cancel')}
-        onConfirm={() => kickee && act('host:kick', { pid: kickee.id })}
-      />
+      <PlayerDialog v={v} p={picked} onClose={() => setPicked(null)} />
+      <RemoteDialog v={v} open={remote} onOpenChange={setRemote} />
+      <FloatingReactions />
       <Confirm open={ending} onOpenChange={setEnding} title={t('game.end')} text={t('game.endConfirm')} confirm={t('game.end')} cancel={t('lobby.cancel')} onConfirm={() => act('host:end')} />
     </div>
   )
 }
 
-function Lobby({ v, onKick }: { v: HostView; onKick: (p: PublicPlayer) => void }) {
+export function TeamBadge({ id, className }: { id: number; className?: string }) {
+  return (
+    <span className={cn('grid shrink-0 place-items-center rounded-full border-3 border-ink', teamBg(id), className)} aria-hidden="true">
+      <Users className="size-1/2" />
+    </span>
+  )
+}
+
+/** Solo, random teams or teams the players pick; how many; shuffle. Lobby only. */
+function TeamsBar({ v }: { v: HostView }) {
   const { t } = useI18n()
+  const act = useAct()
+  const mode = v.teams?.mode ?? 'off'
+  const count = v.teams?.count ?? 2
+  const opt = (m: typeof mode, label: string) => (
+    <button
+      key={m}
+      type="button"
+      role="radio"
+      aria-checked={mode === m}
+      onClick={() => mode !== m && act('host:teams', { mode: m, count })}
+      className={cn('h-9 rounded-[9px] px-3 font-display font-semibold', mode === m ? 'bg-turquoise shadow-[inset_0_0_0_2px_var(--ink)]' : 'hover:bg-ink/5')}
+    >
+      {label}
+    </button>
+  )
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <div role="radiogroup" aria-label={t('teams.title')} className="flex flex-wrap gap-1 rounded-neo border-3 border-ink bg-card p-1">
+        {opt('off', t('teams.solo'))}
+        {opt('random', t('teams.random'))}
+        {opt('choose', t('teams.choose'))}
+      </div>
+      {v.teams && (
+        <label className="flex items-center gap-2 font-display font-semibold">
+          {t('teams.count')}
+          <Select value={count} onChange={(e) => act('host:teams', { mode, count: Number(e.target.value) })} className="h-10">
+            {[2, 3, 4, 5, 6].map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </Select>
+        </label>
+      )}
+      {v.teams?.mode === 'random' && (
+        <Button variant="secondary" size="sm" onClick={() => act('host:shuffle')}>
+          <Shuffle /> {t('teams.shuffle')}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+function PlayerChip({ p, onPick }: { p: PublicPlayer; onPick: (p: PublicPlayer) => void }) {
+  return (
+    <li className="animate-pop">
+      <button
+        type="button"
+        onClick={() => onPick(p)}
+        className={cn('neo flex items-center gap-2 bg-card py-1.5 pr-4 pl-2 font-display text-xl font-semibold transition-colors hover:bg-coral/25', !p.connected && 'opacity-50')}
+      >
+        <Avatar a={p.avatar} className="size-11" /> {p.name}
+      </button>
+    </li>
+  )
+}
+
+function Lobby({ v, onPick }: { v: HostView; onPick: (p: PublicPlayer) => void }) {
+  const { t, d } = useI18n()
   const url = `${location.origin}/j/${v.pin}`
+  const groups = v.teams
+    ? [
+        ...Array.from({ length: v.teams.count }, (_, id) => ({ id, players: v.players.filter((p) => p.team === id) })),
+        { id: -1, players: v.players.filter((p) => p.team === undefined) },
+      ].filter((g) => g.id >= 0 || g.players.length)
+    : []
   return (
     <div className="grid h-full gap-6 lg:grid-cols-[minmax(0,30rem)_1fr]">
       <section className="neo flex flex-col items-center justify-center gap-2 bg-card p-6 text-center shadow-neo-lg">
@@ -204,7 +277,7 @@ function Lobby({ v, onKick }: { v: HostView; onKick: (p: PublicPlayer) => void }
         </div>
       </section>
 
-      <section className="flex min-h-0 flex-col">
+      <section className="flex min-h-0 flex-col gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="text-4xl font-bold" aria-live="polite">
             {t('lobby.players', { n: v.players.length })}
@@ -215,27 +288,31 @@ function Lobby({ v, onKick }: { v: HostView; onKick: (p: PublicPlayer) => void }
             </span>
           )}
         </div>
-        {v.players.length > 0 ? (
-          <>
-            <p className="font-bold text-muted-ink">{t('lobby.kickHint')}</p>
-            <ul className="mt-4 flex min-h-0 flex-1 flex-wrap content-start gap-3 overflow-y-auto p-1 pb-3">
-              {v.players.map((p) => (
-                <li key={p.id} className="animate-pop">
-                  <button
-                    type="button"
-                    onClick={() => onKick(p)}
-                    title={t('lobby.kickTitle', { name: p.name })}
-                    className={cn(
-                      'neo flex items-center gap-2 bg-card py-1.5 pr-4 pl-2 font-display text-xl font-semibold transition-colors hover:bg-coral/25',
-                      !p.connected && 'opacity-50',
-                    )}
-                  >
-                    <Avatar a={p.avatar} className="size-11" /> {p.name}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </>
+        <TeamsBar v={v} />
+        {v.players.length > 0 && <p className="font-bold text-muted-ink">{v.teams ? t('lobby.teamHint') : t('lobby.kickHint')}</p>}
+        {v.teams ? (
+          <div className="grid min-h-0 flex-1 content-start gap-3 overflow-y-auto p-1 pb-3 sm:grid-cols-2 xl:grid-cols-3">
+            {groups.map((g) => (
+              <div key={g.id} className={cn('neo flex flex-col gap-2 p-3', g.id >= 0 ? teamBg(g.id) : 'bg-card')}>
+                <h3 className="flex items-center gap-2 font-display text-xl font-bold">
+                  {g.id >= 0 && <TeamBadge id={g.id} className="size-8 bg-card" />}
+                  <span className="min-w-0 flex-1">{g.id >= 0 ? teamName(g.id, v.teams, d.teams.names) : t('teams.none')}</span>
+                  <span className="text-base">{g.players.length}</span>
+                </h3>
+                <ul className="flex flex-wrap gap-2">
+                  {g.players.map((p) => (
+                    <PlayerChip key={p.id} p={p} onPick={onPick} />
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        ) : v.players.length > 0 ? (
+          <ul className="flex min-h-0 flex-1 flex-wrap content-start gap-3 overflow-y-auto p-1 pb-3">
+            {v.players.map((p) => (
+              <PlayerChip key={p.id} p={p} onPick={onPick} />
+            ))}
+          </ul>
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center">
             <div className="flex gap-4" aria-hidden="true">
@@ -248,6 +325,87 @@ function Lobby({ v, onKick }: { v: HostView; onKick: (p: PublicPlayer) => void }
         )}
       </section>
     </div>
+  )
+}
+
+/** A player tapped in the lobby: move to another team, or remove. */
+function PlayerDialog({ v, p, onClose }: { v: HostView; p: PublicPlayer | null; onClose: () => void }) {
+  const { t, d } = useI18n()
+  const act = useAct()
+  return (
+    <Dialog open={!!p} onOpenChange={(o) => !o && onClose()} title={p?.name ?? ''} close={t('remote.close')} className="max-w-md">
+      {p && v.teams && v.phase === 'lobby' && (
+        <>
+          <p className="font-display text-lg font-semibold">{t('teams.moveTo')}</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {Array.from({ length: v.teams.count }, (_, id) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={p.team === id}
+                onClick={() => {
+                  void act('host:move', { pid: p.id, team: id })
+                  onClose()
+                }}
+                className={cn('neo flex items-center gap-2 p-2 text-left font-display font-semibold shadow-neo-sm', teamBg(id), p.team === id && 'ring-4 ring-ink ring-offset-2 ring-offset-card')}
+              >
+                <TeamBadge id={id} className="size-8 bg-card" /> {teamName(id, v.teams, d.teams.names)}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <p className="text-muted-ink">{t('lobby.kickText')}</p>
+      <Button
+        variant="danger"
+        className="self-start"
+        onClick={() => {
+          if (p) void act('host:kick', { pid: p.id })
+          onClose()
+        }}
+      >
+        <UserX /> {t('lobby.kick')}
+      </Button>
+    </Dialog>
+  )
+}
+
+/** One-time QR (2 minutes) to drive the game from the host's own phone, and a way to cut remotes. */
+function RemoteDialog({ v, open, onOpenChange }: { v: HostView; open: boolean; onOpenChange: (o: boolean) => void }) {
+  const { t } = useI18n()
+  const act = useAct()
+  const [code, setCode] = useState('')
+  useEffect(() => {
+    setCode('')
+    if (open) act('host:remoteCode').then((r) => r.code && setCode(r.code))
+  }, [open]) // act is a new function each render: only `open` should trigger a new code
+  const url = `${location.origin}/remote/${v.pin}#${code}`
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title={t('remote.title')} description={t('remote.text')} close={t('remote.close')} className="max-w-lg">
+      <div className="flex justify-center">
+        <div className="neo bg-white p-3 shadow-neo-sm">{code ? <QRCodeSVG value={url} size={220} marginSize={1} title={t('remote.button')} /> : <Loader2 className="m-24 size-10 animate-spin" />}</div>
+      </div>
+      {v.remotes > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 border-ink bg-turquoise/30 p-3">
+          <span className="flex items-center gap-2 font-bold">
+            <Smartphone className="size-5" /> {t('remote.connected', { n: v.remotes })}
+          </span>
+          <Button
+            variant="danger"
+            size="sm"
+            onClick={async () => {
+              const r = await act('host:revoke')
+              if (r.token) {
+                store(`kaboom:host:${v.pin}`, r.token)
+                toast.success(t('remote.revoked'))
+              }
+            }}
+          >
+            <Unplug /> {t('remote.revoke')}
+          </Button>
+        </div>
+      )}
+    </Dialog>
   )
 }
 
@@ -514,15 +672,21 @@ function Reveal({ v }: { v: HostView }) {
 
 const RANK_BG = ['bg-yellow', 'bg-turquoise', 'bg-violet']
 
-function BoardRow({ p, settled }: { p: Ranked; settled: boolean }) {
+/** A leaderboard line: a player (avatar) or a team (badge, size and "average"). */
+type Row = { id: string; name: string; score: number; prevScore?: number; rank: number; prevRank?: number; sub?: string; bg?: string; visual: (cls: string) => ReactNode }
+
+function BoardRow({ p, settled }: { p: Row; settled: boolean }) {
   const { t } = useI18n()
   const from = p.prevScore ?? 0
   const score = useCountUp(settled ? p.score : from, from)
   return (
-    <li data-flip={p.id} className={cn('neo flex items-center gap-4 px-4 py-2.5 transition-colors duration-500', settled ? (RANK_BG[p.rank - 1] ?? 'bg-card') : 'bg-card')}>
+    <li data-flip={p.id} className={cn('neo flex items-center gap-4 px-4 py-2.5 transition-colors duration-500', p.bg ?? (settled ? (RANK_BG[p.rank - 1] ?? 'bg-card') : 'bg-card'))}>
       <span className="grid size-12 shrink-0 place-items-center rounded-full border-3 border-ink bg-card font-display text-2xl font-bold">{settled ? p.rank : (p.prevRank ?? '–')}</span>
-      <Avatar a={p.avatar} className="size-14" />
-      <span className="min-w-0 flex-1 truncate font-display text-3xl font-semibold">{p.name}</span>
+      {p.visual('size-14')}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-display text-3xl font-semibold">{p.name}</span>
+        {p.sub && <span className="block font-bold text-ink/70">{p.sub}</span>}
+      </span>
       <span className="font-display text-3xl font-bold tabular-nums">
         {score} <span className="text-lg">{t('game.pts')}</span>
       </span>
@@ -530,9 +694,8 @@ function BoardRow({ p, settled }: { p: Ranked; settled: boolean }) {
   )
 }
 
-function Board({ ranking }: { ranking: Ranked[] }) {
-  const { t } = useI18n()
-  const top = ranking.slice(0, 5)
+function Board({ rows, title }: { rows: Row[]; title: string }) {
+  const top = rows.slice(0, 6)
   const [settled, setSettled] = useState(false)
   useEffect(() => {
     const id = setTimeout(() => setSettled(true), 900)
@@ -543,7 +706,7 @@ function Board({ ranking }: { ranking: Ranked[] }) {
   const ref = useFlip<HTMLOListElement>(settled)
   return (
     <div className="mx-auto flex h-full w-full max-w-4xl flex-col justify-center gap-5">
-      <h2 className="text-center text-5xl font-bold">{t('game.board')}</h2>
+      <h2 className="text-center text-5xl font-bold">{title}</h2>
       <ol ref={ref} className="flex flex-col gap-3">
         {order.map((p) => (
           <BoardRow key={p.id} p={p} settled={settled} />
@@ -553,11 +716,11 @@ function Board({ ranking }: { ranking: Ranked[] }) {
   )
 }
 
-function Podium({ ranking }: { ranking: Ranked[] }) {
+function Podium({ rows, title }: { rows: Row[]; title: string }) {
   const { t } = useI18n()
   const [stage, setStage] = useState(0)
   useEffect(() => {
-    const n = Math.min(3, ranking.length)
+    const n = Math.min(3, rows.length)
     // 3rd, then 2nd with a drumroll, then the winner with a fanfare.
     const steps: [number, () => void][] = [
       [1200, () => n >= 3 && sfx.pop()],
@@ -577,7 +740,7 @@ function Podium({ ranking }: { ranking: Ranked[] }) {
       }, ms),
     )
     return () => ids.forEach(clearTimeout)
-  }, [ranking.length])
+  }, [rows.length])
 
   // Visual order on stage: 2nd, 1st, 3rd.
   const places = [1, 0, 2]
@@ -585,17 +748,17 @@ function Podium({ ranking }: { ranking: Ranked[] }) {
   const color = ['bg-yellow', 'bg-turquoise', 'bg-coral']
   return (
     <div className="flex h-full flex-col">
-      <h2 className="text-center text-5xl font-bold">{t('game.podium')}</h2>
+      <h2 className="text-center text-5xl font-bold">{title}</h2>
       <div className="flex min-h-0 flex-1 items-end justify-center gap-4 px-4">
         {places.map((i) => {
-          const p = ranking[i]
+          const p = rows[i]
           const shown = stage >= 3 - i
           return (
             <div key={i} className="flex h-full w-[min(16rem,28vw)] flex-col items-center justify-end">
               {p && shown && (
                 <div className="mb-3 flex animate-pop flex-col items-center text-center" aria-live="polite">
-                  <Avatar a={p.avatar} className={cn(i === 0 ? 'size-32' : 'size-24', i === 0 && 'animate-wobble')} />
-                  <span className="max-w-full truncate font-display text-3xl font-bold">{p.name}</span>
+                  {p.visual(cn(i === 0 ? 'size-32' : 'size-24', i === 0 && 'animate-wobble'))}
+                  <span className="max-w-full font-display text-3xl leading-tight font-bold text-balance">{p.name}</span>
                   <span className="font-display text-xl font-semibold">
                     {p.score} {t('game.pts')}
                   </span>
@@ -608,12 +771,12 @@ function Podium({ ranking }: { ranking: Ranked[] }) {
           )
         })}
       </div>
-      {stage >= 3 && ranking.length > 3 && (
+      {stage >= 3 && rows.length > 3 && (
         <ol className="mt-4 flex animate-rise flex-wrap justify-center gap-2" start={4}>
-          {ranking.slice(3, 10).map((p) => (
+          {rows.slice(3, 10).map((p) => (
             <li key={p.id} className="neo flex items-center gap-2 bg-card py-1 pr-3 pl-1 font-display font-semibold shadow-neo-sm">
               <span className="grid size-8 place-items-center rounded-full bg-ink font-bold text-card">{p.rank}</span>
-              <Avatar a={p.avatar} className="size-8" /> {p.name} · {p.score}
+              {p.visual('size-8')} {p.name} · {p.score}
             </li>
           ))}
         </ol>

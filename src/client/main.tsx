@@ -15,6 +15,7 @@ import { HostGame } from './screens/HostGame'
 import { HostPick } from './screens/HostPick'
 import { Join } from './screens/Join'
 import { MyQuizzes } from './screens/MyQuizzes'
+import { Remote } from './screens/Remote'
 import './index.css'
 
 createRoot(document.getElementById('root')!).render(
@@ -24,6 +25,7 @@ createRoot(document.getElementById('root')!).render(
         <Route path="/host" element={<HostPick />} />
         <Route path="/host/:pin" element={<HostGame />} />
         <Route path="/j/:pin" element={<Join />} />
+        <Route path="/remote/:pin" element={<Remote />} />
         <Route path="/login" element={<Login />} />
         <Route path="/verify" element={<Verify />} />
         <Route path="/forgot" element={<Forgot />} />
