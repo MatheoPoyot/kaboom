@@ -1,0 +1,40 @@
+# Kaboom : Postfix en envoi seul. Ces réglages s'ajoutent à /etc/postfix/main.cf (voir deploy/README.md, étape 6).
+# Déjà réglé pour matheopoyot.fr : les e-mails partent de ne-pas-repondre@matheopoyot.fr.
+
+myhostname = mail.matheopoyot.fr
+myorigin = matheopoyot.fr
+
+# N'écoute que la machine elle-même : personne d'autre ne peut s'en servir pour envoyer (pas de relais ouvert).
+# Le port 25 n'est pas ouvert dans le pare-feu.
+inet_interfaces = loopback-only
+# IPv4 seulement : l'enregistrement SPF et le DNS inverse (README, étape 9) ne couvrent que l'adresse IPv4 du VPS ;
+# un envoi parti en IPv6 serait refusé par Gmail.
+inet_protocols = ipv4
+mynetworks = 127.0.0.0/8
+smtpd_relay_restrictions = permit_mynetworks, reject
+
+# Aucune réception d'e-mails : rien n'est livré sur ce serveur (les réponses passent par le renvoi du registraire).
+mydestination =
+local_transport = error:pas de réception sur ce serveur
+smtpd_banner = $myhostname ESMTP
+
+# Chiffrement vers les serveurs de destination quand ils le proposent.
+smtp_tls_security_level = may
+smtp_tls_CAfile = /etc/ssl/certs/ca-certificates.crt
+smtp_tls_loglevel = 1
+
+# Signature DKIM par OpenDKIM (deploy/postfix/opendkim.conf).
+milter_default_action = accept
+smtpd_milters = inet:127.0.0.1:8891
+non_smtpd_milters = $smtpd_milters
+
+# Le site n'envoie que du texte.
+message_size_limit = 1048576
+
+# Roue de secours : si Gmail ou Outlook refusent les envois, passer par Brevo. Décommentez ces lignes, puis créez
+# /etc/postfix/sasl_passwd (« [smtp-relay.brevo.com]:587 identifiant:clé », droits 0600) et lancez postmap dessus.
+#relayhost = [smtp-relay.brevo.com]:587
+#smtp_sasl_auth_enable = yes
+#smtp_sasl_password_maps = hash:/etc/postfix/sasl_passwd
+#smtp_sasl_security_options = noanonymous
+#smtp_tls_security_level = encrypt
