@@ -73,7 +73,11 @@ app.use('/api/auth', auth)
 app.use('/api/quizzes', quizzes)
 app.use('/api/library', library)
 app.use('/api/admin', admin)
-app.get('/api/health', (_req, res) => void res.json({ ok: true, rooms: rooms.size }))
+// For uptime monitoring: also says whether the database answers.
+app.get('/api/health', async (_req, res) => {
+  const database = db ? await db.query('SELECT 1').then(() => true, () => false) : null
+  res.status(database === false ? 503 : 200).json({ ok: database !== false, database, rooms: rooms.size })
+})
 app.get('/api/demos', (_req, res) =>
   void res.json(DEMOS.map(({ id, title, description, lang, questions }) => ({ id, title, description, lang, count: questions.length }))),
 )
