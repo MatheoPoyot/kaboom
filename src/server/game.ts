@@ -1,7 +1,23 @@
 import { randomUUID } from 'node:crypto'
 import { cleanName, isRude } from '../shared/names.ts'
-import { answerCount, correctOf, isCorrect, isMulti, rank, scoreAnswer } from '../shared/score.ts'
-import { LIMITS, type Avatar, type HostView, type Phase, type PlayerResult, type PlayerView, type PublicPlayer, type QuestionView, type Quiz, type Ranked } from '../shared/types.ts'
+import { text } from '../shared/quiz.ts'
+import { answerCount, correctOf, grade, isMulti, matches, normalize, rank } from '../shared/score.ts'
+import {
+  LIMITS,
+  type Answer,
+  type Avatar,
+  type HostView,
+  type Phase,
+  type PlayerResult,
+  type PlayerView,
+  type PublicPlayer,
+  type Question,
+  type QuestionView,
+  type Quiz,
+  type Ranked,
+  type Reveal,
+  type Solution,
+} from '../shared/types.ts'
 
 /** Expected refusal: the message is a translation key (client side: `err.<key>`). */
 export class GameError extends Error {}
@@ -36,14 +52,17 @@ export type Room = {
   pausedAt?: number
   locked: boolean
   players: Player[]
-  answers: Record<string, { picked: number[]; at: number }>
+  /** order questions store the items' original indexes; see `shuffle` */
+  answers: Record<string, { picked: Answer; at: number }>
+  /** order questions: original index of the item shown at each position (the same shuffle for everybody) */
+  shuffle: number[]
   /** addresses of players the host removed */
   banned: string[]
   updatedAt: number
 }
 
 export function newRoom(pin: string, quiz: Quiz, hostIp: string, now: number): Room {
-  return { pin, hostToken: randomUUID(), hostIp, quiz, phase: 'lobby', index: -1, opensAt: 0, endsAt: 0, locked: false, players: [], answers: {}, banned: [], updatedAt: now }
+  return { pin, hostToken: randomUUID(), hostIp, quiz, phase: 'lobby', index: -1, opensAt: 0, endsAt: 0, locked: false, players: [], answers: {}, shuffle: [], banned: [], updatedAt: now }
 }
 
 const sameName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' }) === 0
@@ -78,6 +97,38 @@ function startQuestion(r: Room, now: number) {
   r.pausedAt = undefined
   r.opensAt = now + LEAD
   r.endsAt = r.opensAt + question(r).time * 1000
+  r.shuffle = shuffled(answerCount(question(r)))
+}
+
+/** 0…n-1 in a random order, never the right one (n ≥ 2): the order question would be solved already. */
+function shuffled(n: number) {
+  const out = Array.from({ length: n }, (_, i) => i)
+  if (n < 2) return out
+  do
+    for (let i = n - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1))
+      ;[out[i], out[j]] = [out[j], out[i]]
+    }
+  while (out.every((v, i) => v === i))
+  return out
+}
+
+const isPermutation = (x: unknown, n: number): x is number[] =>
+  Array.isArray(x) && x.length === n && new Set(x).size === n && x.every((i) => Number.isInteger(i) && i >= 0 && i < n)
+
+/** What a phone sent, checked against the question and stored in a form `grade` reads; null if invalid. */
+function readAnswer(q: Question, raw: unknown, shuffle: number[]): Answer | null {
+  if (q.type === 'type' || q.type === 'cloud') {
+    const t = text(raw, q.type === 'cloud' ? 30 : 80).trim()
+    return t || null
+  }
+  if (q.type === 'slider') return Number.isInteger(raw) && (raw as number) >= q.min && (raw as number) <= q.max ? (raw as number) : null
+  const n = answerCount(q)
+  // order: the phone lists the positions it saw, from first to last
+  if (q.type === 'order') return isPermutation(raw, n) ? raw.map((pos) => shuffle[pos]) : null
+  const list = Array.isArray(raw) ? raw : []
+  const ok = list.length > 0 && list.length <= n && new Set(list).size === list.length && list.every((i) => Number.isInteger(i) && i >= 0 && i < n)
+  return ok && (isMulti(q) || list.length === 1) ? (list as number[]) : null
 }
 
 export function submit(r: Room, pid: string, picked: unknown, now: number) {
@@ -86,11 +137,8 @@ export function submit(r: Room, pid: string, picked: unknown, now: number) {
   if (r.pausedAt !== undefined) fail('paused')
   if (now < r.opensAt - 300) fail('tooEarly') // the phone blocks earlier taps; 300 ms of clock drift allowed
   if (r.answers[pid]) fail('already')
-  const n = answerCount(q)
-  const list = Array.isArray(picked) ? picked : []
-  const ok = list.length > 0 && list.length <= n && new Set(list).size === list.length && list.every((i) => Number.isInteger(i) && i >= 0 && i < n)
-  if (!ok || (!isMulti(q) && list.length !== 1)) fail('badAnswer')
-  r.answers[pid] = { picked: list as number[], at: Math.min(Math.max(now, r.opensAt), r.endsAt) }
+  const a = readAnswer(q, picked, r.shuffle) ?? fail('badAnswer')
+  r.answers[pid] = { picked: a, at: Math.min(Math.max(now, r.opensAt), r.endsAt) }
 }
 
 /** Every connected player has answered: no need to wait for the clock. */
@@ -103,11 +151,10 @@ function closeQuestion(r: Room) {
   const q = question(r)
   for (const p of r.players) {
     const a = r.answers[p.id]
-    const correct = !!a && isCorrect(q, a.picked)
-    const s = scoreAnswer(q, correct, a ? a.at - r.opensAt : 0, p.streak)
-    p.score += s.points
-    p.streak = s.streak
-    p.last = { answered: !!a, correct, points: s.points, streak: s.streak }
+    const g = grade(q, a?.picked, a ? a.at - r.opensAt : 0, p.streak)
+    p.score += g.points
+    p.streak = g.streak
+    p.last = { answered: !!a, ...g }
   }
   r.phase = 'reveal'
   r.pausedAt = undefined
@@ -139,7 +186,7 @@ export function togglePause(r: Room, now: number) {
 /** Same room, same players, scores back to zero: nobody has to type a new PIN. */
 export function replay(r: Room, now: number) {
   if (r.phase !== 'podium') fail('notOver')
-  Object.assign(r, { phase: 'lobby', index: -1, answers: {}, pausedAt: undefined, updatedAt: now })
+  Object.assign(r, { phase: 'lobby', index: -1, answers: {}, shuffle: [], pausedAt: undefined, updatedAt: now })
   for (const p of r.players) Object.assign(p, { score: 0, streak: 0, prevScore: 0, prevRank: undefined, last: undefined })
 }
 
@@ -160,7 +207,8 @@ function questionView(r: Room): QuestionView | undefined {
     text: q.text,
     time: q.time,
     points: q.points,
-    answers: q.type === 'choice' ? q.answers.map((a) => a.text) : [],
+    answers: q.type === 'choice' ? q.answers.map((a) => a.text) : q.type === 'poll' ? q.options : q.type === 'order' ? r.shuffle.map((i) => q.items[i]) : [],
+    ...(q.type === 'slider' && { min: q.min, max: q.max, unit: q.unit }),
     multi: isMulti(q),
     opensAt: r.opensAt,
     endsAt: r.endsAt,
@@ -170,17 +218,55 @@ function questionView(r: Room): QuestionView | undefined {
 
 const shown = (r: Room) => r.phase === 'reveal' || r.phase === 'board' || r.phase === 'podium'
 
+/** The right answer, for the phones (no statistics). */
+function solutionOf(q: Question): Solution {
+  if (q.type === 'type') return { kind: 'type', accepted: q.accepted.find((a) => a.trim()) ?? '' }
+  if (q.type === 'slider') return { kind: 'slider', answer: q.answer, tolerance: q.tolerance, unit: q.unit }
+  if (q.type === 'order') return { kind: 'order', items: q.items }
+  if (q.type === 'cloud') return { kind: 'cloud' }
+  return { kind: 'choice', correct: correctOf(q) }
+}
+
+/** Same texts grouped (case, accents, articles ignored), most frequent first; rude ones never reach the big screen. */
+function tally(texts: string[]) {
+  const groups = new Map<string, { text: string; count: number }>()
+  for (const t of texts) {
+    const key = normalize(t)
+    if (!key || isRude(t)) continue
+    const g = groups.get(key) ?? { text: t, count: 0 }
+    g.count++
+    groups.set(key, g)
+  }
+  return [...groups.values()].sort((a, b) => b.count - a.count)
+}
+
+/** The answer and what the room answered, for the big screen. */
+function revealOf(r: Room, q: Question): Reveal {
+  const picked = Object.values(r.answers).map((a) => a.picked)
+  if (q.type === 'type') {
+    const ok = (a: Answer) => q.accepted.some((x) => matches(String(a), x))
+    const others = tally(picked.filter((a) => !ok(a)).map(String)).slice(0, 3)
+    return { kind: 'type', accepted: q.accepted.find((a) => a.trim()) ?? '', right: picked.filter(ok).length, answered: picked.length, others }
+  }
+  if (q.type === 'slider') return { kind: 'slider', answer: q.answer, tolerance: q.tolerance, unit: q.unit, min: q.min, max: q.max, guesses: picked as number[] }
+  if (q.type === 'order') return { kind: 'order', items: q.items, perfect: (picked as number[][]).filter((a) => a.every((x, i) => x === i)).length, answered: picked.length }
+  if (q.type === 'cloud') return { kind: 'cloud', words: tally(picked.map(String)).slice(0, 40) }
+  const counts = Array<number>(answerCount(q)).fill(0)
+  for (const a of picked as number[][]) for (const i of a) counts[i]++
+  return { kind: 'choice', correct: correctOf(q), counts }
+}
+
+/** A phone's own answer as it saw it (order questions: back to the shuffled positions). */
+function mine(r: Room, q: Question | undefined, pid: string): Answer | undefined {
+  const a = r.answers[pid]?.picked
+  return q?.type === 'order' && Array.isArray(a) ? a.map((i) => r.shuffle.indexOf(i)) : a
+}
+
 /** Computed once per broadcast, shared by the host view and the 100 player views. */
 export const ranking = (r: Room): Ranked[] => rank(r.players.map((p) => ({ ...pub(p), prevRank: p.prevRank, prevScore: p.prevScore })))
 
 export function hostView(r: Room, now: number, ranked = ranking(r)): HostView {
   const q = question(r)
-  let reveal: HostView['reveal']
-  if (q && shown(r)) {
-    const counts = Array<number>(answerCount(q)).fill(0)
-    for (const a of Object.values(r.answers)) for (const i of a.picked) counts[i]++
-    reveal = { correct: correctOf(q), counts }
-  }
   return {
     role: 'host',
     pin: r.pin,
@@ -191,7 +277,7 @@ export function hostView(r: Room, now: number, ranked = ranking(r)): HostView {
     players: r.players.map(pub),
     question: questionView(r),
     answered: Object.keys(r.answers).length,
-    reveal,
+    reveal: q && shown(r) ? revealOf(r, q) : undefined,
     ranking: r.phase === 'board' || r.phase === 'podium' ? ranked.slice(0, 10) : undefined,
     now,
   }
@@ -210,8 +296,8 @@ export function playerView(r: Room, pid: string, now: number, ranked = ranking(r
     me: { ...ranked[i], streak: p.streak },
     players: r.players.length,
     question: questionView(r),
-    myAnswer: r.phase === 'lobby' ? undefined : r.answers[pid]?.picked,
-    correct: q && shown(r) ? correctOf(q) : undefined,
+    myAnswer: r.phase === 'lobby' ? undefined : mine(r, q, pid),
+    solution: q && shown(r) ? solutionOf(q) : undefined,
     result: r.phase === 'reveal' ? p.last : undefined,
     ahead: above && (r.phase === 'board' || r.phase === 'podium') ? { name: above.name, gap: above.score - p.score } : undefined,
     now,

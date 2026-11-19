@@ -57,7 +57,7 @@ test('a host and 3 phones play a question; one phone reconnects with its token',
 
   // Everybody answered: the reveal comes without waiting for the clock.
   const rev = await h.view((v) => v.phase === 'reveal')
-  assert.deepEqual(rev.reveal, { correct: [1], counts: [1, 2, 0, 0] })
+  assert.deepEqual(rev.reveal, { kind: 'choice', correct: [1], counts: [1, 2, 0, 0] })
   const ra = await a.view((v) => v.phase === 'reveal')
   assert.ok(ra.result!.correct && ra.result!.points > 900)
 
@@ -74,6 +74,6 @@ test('a host and 3 phones play a question; one phone reconnects with its token',
 
 test('the API answers JSON, unknown API routes are 404', async () => {
   const demos = await (await fetch(`http://localhost:${PORT}/api/demos`)).json()
-  assert.ok(demos.length >= 6 && demos.every((d: any) => d.questions === undefined), 'only titles, never the answers')
+  assert.ok(demos.length >= 8 && demos.every((d: any) => d.questions === undefined), 'only titles, never the answers')
   assert.equal((await fetch(`http://localhost:${PORT}/api/nope`)).status, 404)
 })
