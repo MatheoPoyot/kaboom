@@ -12,7 +12,7 @@ Les commandes `ssh vps …` supposent l'hôte SSH `vps` de la partie 10 du guide
 
 ## 1. DNS
 
-Chez ton registraire, ajoute :
+Dans l’espace client OVH (ton registraire), zone DNS de `matheopoyot.fr`, ajoute :
 
 | Type | Nom | Valeur |
 |---|---|---|
