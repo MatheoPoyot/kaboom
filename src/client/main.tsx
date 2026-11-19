@@ -7,10 +7,14 @@ import '@fontsource/nunito/400.css'
 import '@fontsource/nunito/700.css'
 import '@fontsource/nunito/800.css'
 import { Toaster } from '@/components/ui/sonner'
+import { Account } from './screens/Account'
+import { Forgot, Login, Reset, Verify } from './screens/Auth'
+import { Editor } from './screens/Editor'
 import { Home } from './screens/Home'
 import { HostGame } from './screens/HostGame'
 import { HostPick } from './screens/HostPick'
 import { Join } from './screens/Join'
+import { MyQuizzes } from './screens/MyQuizzes'
 import './index.css'
 
 createRoot(document.getElementById('root')!).render(
@@ -20,6 +24,13 @@ createRoot(document.getElementById('root')!).render(
         <Route path="/host" element={<HostPick />} />
         <Route path="/host/:pin" element={<HostGame />} />
         <Route path="/j/:pin" element={<Join />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/verify" element={<Verify />} />
+        <Route path="/forgot" element={<Forgot />} />
+        <Route path="/reset" element={<Reset />} />
+        <Route path="/account" element={<Account />} />
+        <Route path="/quizzes" element={<MyQuizzes />} />
+        <Route path="/quizzes/:id" element={<Editor />} />
         <Route path="*" element={<Home />} />
       </Routes>
     </BrowserRouter>

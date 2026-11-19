@@ -35,7 +35,7 @@ export function Home() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <TopBar home={false} />
+      <TopBar home={false} account />
       <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col items-center justify-center gap-8 px-4 py-6 sm:gap-10">
         <div className="text-center">
           <h1 className="sr-only">Kaboom</h1>

@@ -11,6 +11,15 @@ permissions:
 jobs:
   tests:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: essai
+          POSTGRES_DB: kaboom_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -21,5 +30,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run build
       - run: npm test
+        env:
+          TEST_DATABASE_URL: postgres://postgres:essai@localhost:5432/kaboom_test
       # Production dependencies only: Vite (build tool, run on the PC) has a picomatch advisory with no fix yet.
       - run: npm audit --omit=dev --audit-level=high
