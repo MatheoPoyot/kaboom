@@ -23,6 +23,30 @@ test('drafts are cleaned: types, lengths, unknown fields, control characters', (
   assert.equal(cleanQuiz({}).questions.length, 1, 'never zero questions')
 })
 
+test('every type: cleaned, padded to its minimum, checked before the launch', () => {
+  const q = cleanQuiz({
+    title: 'T',
+    questions: [
+      { type: 'type', text: 'Q', accepted: ['', ' '], points: 2 },
+      { type: 'slider', text: 'Q', min: 10, max: 5, answer: 7, tolerance: -3, unit: 'x'.repeat(30) },
+      { type: 'slider', text: 'Q', min: 0, max: 10, answer: 11.4 },
+      { type: 'order', text: 'Q', items: ['a', 'b'] },
+      { type: 'poll', text: 'Q', options: ['a', 'b', 'c', 'd', 'e'], points: 2 },
+      { type: 'cloud', text: 'Q', points: 2 },
+    ],
+  })
+  assert.deepEqual(q.questions[1], { type: 'slider', text: 'Q', time: 20, points: 1, min: 10, max: 5, answer: 7, tolerance: 0, unit: 'x'.repeat(12) })
+  assert.equal((q.questions[2] as any).answer, 11)
+  assert.deepEqual((q.questions[3] as any).items, ['a', 'b', ''], 'at least 3 items')
+  assert.deepEqual([(q.questions[4] as any).options.length, q.questions[4].points, q.questions[5].points], [4, 0, 0], 'polls and clouds never score')
+  assert.deepEqual(problems(q), [
+    { q: 0, key: 'noAccepted' },
+    { q: 1, key: 'badRange' },
+    { q: 2, key: 'answerOutOfRange' },
+    { q: 3, a: 2, key: 'noAnswerText' },
+  ])
+})
+
 test('problems point at what blocks the launch', () => {
   const q = cleanQuiz({ title: ' ', questions: [{ type: 'choice', text: 'Q', answers: [{ text: 'A' }, { text: '' }] }, { type: 'tf', text: '' }] })
   assert.deepEqual(problems(q), [

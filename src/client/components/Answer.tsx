@@ -9,6 +9,9 @@ export const ANSWER_STYLES: { icon: LucideIcon; bg: string; name: string }[] = [
   { icon: Zap, bg: 'bg-turquoise', name: '⚡' },
   { icon: Moon, bg: 'bg-violet', name: '☾' },
 ]
+/** Order items get their own colours: they move around, so they are told apart by text, colour is a bonus. */
+export const ORDER_COLORS = ['bg-coral', 'bg-yellow', 'bg-turquoise', 'bg-violet', 'bg-good', 'bg-pink']
+
 const TF_STYLES = [
   { icon: Check, bg: 'bg-good', name: '✓' },
   { icon: X, bg: 'bg-coral', name: '✗' },

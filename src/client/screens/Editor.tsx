@@ -1,10 +1,33 @@
-import { AlertTriangle, ArrowDown, ArrowLeft, ArrowUp, Check, CheckCircle2, CloudOff, Copy, FileSpreadsheet, ListChecks, Loader2, Play, Plus, ToggleLeft, Trash2, X } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowDownUp,
+  ArrowLeft,
+  ArrowUp,
+  ChartColumn,
+  Check,
+  CheckCircle2,
+  Cloud,
+  CloudOff,
+  Copy,
+  FileSpreadsheet,
+  Keyboard,
+  ListChecks,
+  Loader2,
+  Play,
+  Plus,
+  SlidersHorizontal,
+  ToggleLeft,
+  Trash2,
+  X,
+  type LucideIcon,
+} from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
-import { cleanQuiz, newChoice, newTrueFalse, problems, QUIZ_LIMITS, TIMES, type Problem } from '@shared/quiz.ts'
-import type { ChoiceQ, Mult, Question, Quiz } from '@shared/types.ts'
-import { AnswerSymbol, styleOf } from '@/components/Answer'
+import { cleanQuestion, cleanQuiz, newQuestion, problems, QUIZ_LIMITS, TIMES, TYPES, type Problem } from '@shared/quiz.ts'
+import type { Mult, Question, QuestionType, Quiz } from '@shared/types.ts'
+import { AnswerSymbol, ORDER_COLORS, styleOf } from '@/components/Answer'
 import { Message } from '@/components/Message'
 import { TopBar } from '@/components/TopBar'
 import { Button } from '@/components/ui/button'
@@ -98,7 +121,7 @@ export function Editor() {
     ;[qs[i], qs[i + d]] = [qs[i + d], qs[i]]
     setQuestions(qs, i + d)
   }
-  const remove = () => setQuestions(quiz.questions.length > 1 ? quiz.questions.filter((_, j) => j !== i) : [newChoice()], Math.max(0, i - 1))
+  const remove = () => setQuestions(quiz.questions.length > 1 ? quiz.questions.filter((_, j) => j !== i) : [newQuestion()], Math.max(0, i - 1))
 
   // A new quiz holds one empty question: an import replaces it instead of coming after it.
   const blank = quiz.questions.length === 1 && !quiz.questions[0].text.trim()
@@ -187,7 +210,7 @@ export function Editor() {
           <ol className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-2 lg:mx-0 lg:max-h-[60vh] lg:flex-col lg:overflow-x-visible lg:overflow-y-auto lg:px-0 lg:pr-2">
             {quiz.questions.map((x, j) => {
               const bad = probs.some((p) => p.q === j)
-              const Icon = x.type === 'tf' ? ToggleLeft : ListChecks
+              const Icon = TYPE_ICONS[x.type]
               return (
                 <li key={j} className="shrink-0">
                   <button
@@ -200,7 +223,7 @@ export function Editor() {
                     )}
                   >
                     <span className="grid size-8 shrink-0 place-items-center rounded-full bg-ink font-display font-bold text-card">{j + 1}</span>
-                    <Icon className="size-5 shrink-0" aria-label={x.type === 'tf' ? t('editor.tf') : t('editor.choice')} />
+                    <Icon className="size-5 shrink-0" aria-label={t(`editor.types.${x.type}`)} />
                     <span className={cn('line-clamp-2 min-w-0 flex-1 text-sm font-bold max-lg:hidden', !x.text.trim() && 'text-muted-ink italic')}>
                       {x.text.trim() || t('editor.noText')}
                     </span>
@@ -211,11 +234,9 @@ export function Editor() {
             })}
           </ol>
           <div className="flex gap-2">
-            <Button variant="secondary" size="sm" className="flex-1" onClick={() => insert(newChoice(), quiz.questions.length)} disabled={full}>
-              <Plus /> {t('editor.addChoice')}
-            </Button>
-            <Button variant="secondary" size="sm" className="flex-1" onClick={() => insert(newTrueFalse(), quiz.questions.length)} disabled={full}>
-              <Plus /> {t('editor.addTf')}
+            {/* a new question of the same type as the selected one: series of sliders, of QCM… */}
+            <Button variant="secondary" size="sm" className="flex-1" onClick={() => insert(newQuestion(q.type), quiz.questions.length)} disabled={full}>
+              <Plus /> {t('editor.addQuestion')}
             </Button>
           </div>
         </aside>
@@ -263,6 +284,180 @@ function SaveStatus({ status, retry }: { status: Status; retry: () => void }) {
   )
 }
 
+export const TYPE_ICONS: Record<QuestionType, LucideIcon> = {
+  choice: ListChecks,
+  tf: ToggleLeft,
+  type: Keyboard,
+  slider: SlidersHorizontal,
+  order: ArrowDownUp,
+  poll: ChartColumn,
+  cloud: Cloud,
+}
+
+/** Another type, keeping the text, time, points and whatever list of answers still makes sense. */
+function convert(q: Question, type: QuestionType, yes: string, no: string): Question {
+  const list = q.type === 'choice' ? q.answers.map((a) => a.text) : q.type === 'poll' ? q.options : q.type === 'order' ? q.items : q.type === 'tf' ? [yes, no] : []
+  const answers =
+    q.type === 'choice' ? q.answers : q.type === 'tf' ? [{ text: yes, correct: q.correct }, { text: no, correct: !q.correct }] : (list.length ? list : ['', '', '', '']).map((text) => ({ text, correct: false }))
+  return cleanQuestion({
+    type,
+    text: q.text,
+    time: q.time,
+    points: q.type === 'poll' || q.type === 'cloud' ? 1 : q.points,
+    answers,
+    options: list,
+    items: list,
+    accepted: q.type === 'type' ? q.accepted : q.type === 'choice' ? q.answers.filter((a) => a.correct).map((a) => a.text) : [],
+    correct: q.type === 'choice' ? q.answers.findIndex((a) => a.correct) !== 1 : true,
+    min: 0,
+    max: 100,
+    answer: 50,
+  })
+}
+
+const fieldCls = 'h-12 min-w-0 flex-1 rounded-lg border-2 border-ink bg-card/90 px-3 font-display text-lg font-semibold outline-none placeholder:font-normal placeholder:text-muted-ink focus-visible:bg-card'
+const addCls = 'flex min-h-[4.5rem] items-center justify-center gap-2 rounded-neo border-3 border-dashed border-ink font-display text-lg font-semibold hover:bg-ink/5'
+const smallBtn = 'grid size-9 shrink-0 place-items-center rounded-lg hover:bg-ink/10 disabled:opacity-30'
+
+/** Coloured tiles (multiple choice answers or poll options), with the "correct" toggle when `correct` is given. */
+function Tiles(p: { texts: string[]; correct?: boolean[]; probs: Problem[]; label: (n: number) => string; remove: (n: number) => string; add: string; onChange: (texts: string[], correct: boolean[]) => void }) {
+  const { t } = useI18n()
+  const correct = p.correct ?? p.texts.map(() => false)
+  const set = (texts: string[], c = correct) => p.onChange(texts, c)
+  return (
+    <div className="grid gap-4 sm:grid-cols-2">
+      {p.texts.map((text, n) => {
+        const empty = p.probs.some((x) => x.a === n)
+        return (
+          <div key={n} className={cn('neo flex min-w-0 items-center gap-2 p-3', styleOf(false, n).bg, empty && 'border-dashed')}>
+            <AnswerSymbol tf={false} i={n} className="max-sm:size-9" />
+            <label htmlFor={`answer-${n}`} className="sr-only">
+              {p.label(n + 1)}
+            </label>
+            <input
+              id={`answer-${n}`}
+              value={text}
+              maxLength={QUIZ_LIMITS.answer}
+              placeholder={p.label(n + 1)}
+              aria-invalid={empty || undefined}
+              onChange={(e) => set(p.texts.map((x, k) => (k === n ? e.target.value : x)))}
+              className={fieldCls}
+            />
+            {p.correct && (
+              <button
+                type="button"
+                aria-pressed={correct[n]}
+                aria-label={t('editor.markCorrect', { n: n + 1 })}
+                title={t('editor.correct')}
+                onClick={() => set(p.texts, correct.map((c, k) => (k === n ? !c : c)))}
+                className={cn('grid size-11 shrink-0 place-items-center rounded-full border-3 border-ink transition-colors', correct[n] ? 'bg-good' : 'bg-card hover:bg-good/40')}
+              >
+                <Check className={cn('size-6', !correct[n] && 'opacity-25')} strokeWidth={4} />
+              </button>
+            )}
+            {p.texts.length > 2 && (
+              <button
+                type="button"
+                onClick={() => set(p.texts.filter((_, k) => k !== n), correct.filter((_, k) => k !== n))}
+                aria-label={p.remove(n + 1)}
+                title={p.remove(n + 1)}
+                className={smallBtn}
+              >
+                <X className="size-5" />
+              </button>
+            )}
+          </div>
+        )
+      })}
+      {p.texts.length < QUIZ_LIMITS.answers && (
+        <button type="button" onClick={() => set([...p.texts, ''], [...correct, false])} className={addCls}>
+          <Plus className="size-5" /> {p.add}
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** A plain list of short texts: accepted spellings, or items in their right order (with arrows). */
+function TextList(p: { texts: string[]; min: number; max: number; ordered?: boolean; probs: Problem[]; label: (n: number) => string; remove: (n: number) => string; add: string; onChange: (texts: string[]) => void }) {
+  const { t } = useI18n()
+  const move = (n: number, d: number) => {
+    const next = [...p.texts]
+    ;[next[n], next[n + d]] = [next[n + d], next[n]]
+    p.onChange(next)
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      <ol className="flex flex-col gap-2">
+        {p.texts.map((text, n) => {
+          const empty = p.probs.some((x) => x.a === n)
+          return (
+            <li key={n} className={cn('neo flex min-w-0 items-center gap-2 bg-card p-2', p.ordered && ORDER_COLORS[n % ORDER_COLORS.length], empty && 'border-dashed')}>
+              <span className="grid size-9 shrink-0 place-items-center rounded-full border-3 border-ink bg-card font-display font-bold">{n + 1}</span>
+              <label htmlFor={`answer-${n}`} className="sr-only">
+                {p.label(n + 1)}
+              </label>
+              <input
+                id={`answer-${n}`}
+                value={text}
+                maxLength={QUIZ_LIMITS.answer}
+                placeholder={p.label(n + 1)}
+                aria-invalid={empty || undefined}
+                onChange={(e) => p.onChange(p.texts.map((x, k) => (k === n ? e.target.value : x)))}
+                className={fieldCls}
+              />
+              {p.ordered && (
+                <>
+                  <button type="button" className={smallBtn} disabled={n === 0} onClick={() => move(n, -1)} aria-label={t('play.moveUp', { item: text || String(n + 1) })}>
+                    <ArrowUp className="size-5" />
+                  </button>
+                  <button type="button" className={smallBtn} disabled={n === p.texts.length - 1} onClick={() => move(n, 1)} aria-label={t('play.moveDown', { item: text || String(n + 1) })}>
+                    <ArrowDown className="size-5" />
+                  </button>
+                </>
+              )}
+              {p.texts.length > p.min && (
+                <button type="button" className={smallBtn} onClick={() => p.onChange(p.texts.filter((_, k) => k !== n))} aria-label={p.remove(n + 1)} title={p.remove(n + 1)}>
+                  <X className="size-5" />
+                </button>
+              )}
+            </li>
+          )
+        })}
+      </ol>
+      {p.texts.length < p.max && (
+        <button type="button" onClick={() => p.onChange([...p.texts, ''])} className={cn(addCls, 'min-h-14')}>
+          <Plus className="size-5" /> {p.add}
+        </button>
+      )}
+    </div>
+  )
+}
+
+function NumberField({ label, value, onChange, invalid }: { label: string; value: number; onChange: (n: number) => void; invalid?: boolean }) {
+  const [raw, setRaw] = useState(String(value))
+  useEffect(() => setRaw(String(value)), [value])
+  return (
+    <label className="flex flex-col gap-1 font-display font-semibold">
+      {label}
+      <input
+        inputMode="numeric"
+        value={raw}
+        aria-invalid={invalid || undefined}
+        onChange={(e) => {
+          const v = e.target.value.replace(/[^\d-]/g, '').slice(0, 11)
+          setRaw(v)
+          if (/^-?\d+$/.test(v)) onChange(Number(v))
+        }}
+        onBlur={() => setRaw(String(value))}
+        className="h-12 w-full rounded-lg border-3 border-ink bg-card px-3 text-center font-display text-2xl font-bold tabular-nums outline-none focus-visible:shadow-neo-sm aria-invalid:border-dashed"
+      />
+    </label>
+  )
+}
+
+const Hint = ({ children }: { children: ReactNode }) => <p className="font-bold text-muted-ink">{children}</p>
+
 function QuestionEditor({
   q,
   i,
@@ -283,14 +478,7 @@ function QuestionEditor({
   onDelete: () => void
 }) {
   const { t, d } = useI18n()
-  const setType = (type: Question['type']) => {
-    if (type === q.type) return
-    const base = { text: q.text, time: q.time, points: q.points }
-    if (type === 'tf') return onChange({ type: 'tf', ...base, correct: q.type === 'choice' ? q.answers[0]?.correct !== false : true })
-    const yes = (q as { correct: boolean }).correct
-    onChange({ type: 'choice', ...base, answers: [{ text: t('game.true'), correct: yes }, { text: t('game.false'), correct: !yes }] })
-  }
-  const setAnswers = (answers: ChoiceQ['answers']) => q.type === 'choice' && onChange({ ...q, answers })
+  const scored = q.type !== 'poll' && q.type !== 'cloud'
   const iconBtn = 'size-10 shadow-neo-sm'
 
   return (
@@ -299,20 +487,6 @@ function QuestionEditor({
         <h2 id="q-heading" className="mr-auto text-3xl font-bold">
           {t('editor.question', { n: i + 1 })}
         </h2>
-        <div role="radiogroup" aria-label={t('editor.type')} className="flex gap-1 rounded-neo border-3 border-ink bg-card p-1">
-          {(['choice', 'tf'] as const).map((type) => (
-            <button
-              key={type}
-              type="button"
-              role="radio"
-              aria-checked={q.type === type}
-              onClick={() => setType(type)}
-              className={cn('h-9 rounded-[9px] px-3 font-display font-semibold', q.type === type ? 'bg-turquoise shadow-[inset_0_0_0_2px_var(--ink)]' : 'hover:bg-ink/5')}
-            >
-              {t(`editor.${type}`)}
-            </button>
-          ))}
-        </div>
         <label className="flex flex-col font-display text-sm font-semibold">
           {t('editor.time')}
           <Select value={q.time} onChange={(e) => onChange({ ...q, time: Number(e.target.value) })} className="h-10">
@@ -323,16 +497,18 @@ function QuestionEditor({
             ))}
           </Select>
         </label>
-        <label className="flex flex-col font-display text-sm font-semibold">
-          {t('editor.points')}
-          <Select value={q.points} onChange={(e) => onChange({ ...q, points: Number(e.target.value) as Mult })} className="h-10">
-            {d.editor.pointsOptions.map((label, p) => (
-              <option key={p} value={p}>
-                {label}
-              </option>
-            ))}
-          </Select>
-        </label>
+        {scored && (
+          <label className="flex flex-col font-display text-sm font-semibold">
+            {t('editor.points')}
+            <Select value={q.points} onChange={(e) => onChange({ ...q, points: Number(e.target.value) as Mult } as Question)} className="h-10">
+              {d.editor.pointsOptions.map((label, p) => (
+                <option key={p} value={p}>
+                  {label}
+                </option>
+              ))}
+            </Select>
+          </label>
+        )}
         <div className="flex gap-2">
           <Button variant="secondary" size="icon" className={iconBtn} disabled={i === 0} onClick={() => onMove(-1)} aria-label={t('editor.moveUp')} title={t('editor.moveUp')}>
             <ArrowUp />
@@ -347,6 +523,27 @@ function QuestionEditor({
             <Trash2 />
           </Button>
         </div>
+      </div>
+
+      <div role="radiogroup" aria-label={t('editor.type')} className="flex flex-wrap gap-2">
+        {TYPES.map((type) => {
+          const Icon = TYPE_ICONS[type]
+          return (
+            <button
+              key={type}
+              type="button"
+              role="radio"
+              aria-checked={q.type === type}
+              onClick={() => q.type !== type && onChange(convert(q, type, t('game.true'), t('game.false')))}
+              className={cn(
+                'flex h-10 items-center gap-1.5 rounded-neo border-2 border-ink px-3 font-display font-semibold transition-colors',
+                q.type === type ? 'bg-turquoise shadow-neo-sm' : 'bg-card hover:bg-ink/5',
+              )}
+            >
+              <Icon className="size-4" aria-hidden="true" /> {t(`editor.types.${type}`)}
+            </button>
+          )
+        })}
       </div>
 
       <div className={cn('neo bg-card px-4 pt-4 pb-2 shadow-neo-lg', probs.some((p) => p.key === 'noText') && 'border-dashed')}>
@@ -368,60 +565,24 @@ function QuestionEditor({
         </p>
       </div>
 
-      {q.type === 'choice' ? (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {q.answers.map((a, n) => {
-            const empty = probs.some((p) => p.a === n)
-            return (
-              <div key={n} className={cn('neo flex min-w-0 items-center gap-2 p-3', styleOf(false, n).bg, empty && 'border-dashed')}>
-                <AnswerSymbol tf={false} i={n} className="max-sm:size-9" />
-                <label htmlFor={`answer-${n}`} className="sr-only">
-                  {t('editor.answer', { n: n + 1 })}
-                </label>
-                <input
-                  id={`answer-${n}`}
-                  value={a.text}
-                  maxLength={QUIZ_LIMITS.answer}
-                  placeholder={t('editor.answerPlaceholder', { n: n + 1 })}
-                  aria-invalid={empty || undefined}
-                  onChange={(e) => setAnswers(q.answers.map((x, k) => (k === n ? { ...x, text: e.target.value } : x)))}
-                  className="h-12 min-w-0 flex-1 rounded-lg border-2 border-ink bg-card/90 px-3 font-display text-lg font-semibold outline-none placeholder:font-normal placeholder:text-muted-ink focus-visible:bg-card"
-                />
-                <button
-                  type="button"
-                  aria-pressed={a.correct}
-                  aria-label={t('editor.markCorrect', { n: n + 1 })}
-                  title={t('editor.correct')}
-                  onClick={() => setAnswers(q.answers.map((x, k) => (k === n ? { ...x, correct: !x.correct } : x)))}
-                  className={cn('grid size-11 shrink-0 place-items-center rounded-full border-3 border-ink transition-colors', a.correct ? 'bg-good' : 'bg-card hover:bg-good/40')}
-                >
-                  <Check className={cn('size-6', !a.correct && 'opacity-25')} strokeWidth={4} />
-                </button>
-                {q.answers.length > 2 && (
-                  <button
-                    type="button"
-                    onClick={() => setAnswers(q.answers.filter((_, k) => k !== n))}
-                    aria-label={t('editor.removeAnswer', { n: n + 1 })}
-                    title={t('editor.removeAnswer', { n: n + 1 })}
-                    className="grid size-9 shrink-0 place-items-center rounded-lg hover:bg-ink/10"
-                  >
-                    <X className="size-5" />
-                  </button>
-                )}
-              </div>
-            )
-          })}
-          {q.answers.length < QUIZ_LIMITS.answers && (
-            <button
-              type="button"
-              onClick={() => setAnswers([...q.answers, { text: '', correct: false }])}
-              className="flex min-h-[4.5rem] items-center justify-center gap-2 rounded-neo border-3 border-dashed border-ink font-display text-lg font-semibold hover:bg-ink/5"
-            >
-              <Plus className="size-5" /> {t('editor.addAnswer')}
-            </button>
-          )}
-        </div>
-      ) : (
+      {q.type === 'choice' && (
+        <Tiles
+          texts={q.answers.map((a) => a.text)}
+          correct={q.answers.map((a) => a.correct)}
+          probs={probs}
+          label={(n) => t('editor.answerPlaceholder', { n })}
+          remove={(n) => t('editor.removeAnswer', { n })}
+          add={t('editor.addAnswer')}
+          onChange={(texts, correct) => onChange({ ...q, answers: texts.map((text, k) => ({ text, correct: correct[k] })) })}
+        />
+      )}
+      {q.type === 'poll' && (
+        <>
+          <Hint>{t('editor.pollHint')}</Hint>
+          <Tiles texts={q.options} probs={probs} label={(n) => t('editor.option', { n })} remove={(n) => t('editor.removeOption', { n })} add={t('editor.addOption')} onChange={(options) => onChange({ ...q, options })} />
+        </>
+      )}
+      {q.type === 'tf' && (
         <div role="radiogroup" aria-label={t('editor.tfLabel')} className="grid gap-4 sm:grid-cols-2">
           <p className="font-display text-lg font-semibold sm:col-span-2">{t('editor.tfLabel')}</p>
           {[true, false].map((v, n) => (
@@ -429,19 +590,75 @@ function QuestionEditor({
               key={n}
               type="button"
               role="radio"
-              aria-checked={(q as { correct: boolean }).correct === v}
-              onClick={() => onChange({ ...q, correct: v } as Question)}
+              aria-checked={q.correct === v}
+              onClick={() => onChange({ ...q, correct: v })}
               className={cn(
                 'neo flex min-h-20 items-center gap-3 p-3 text-left font-display text-2xl font-semibold transition-[opacity,box-shadow]',
                 styleOf(true, n).bg,
-                (q as { correct: boolean }).correct === v ? 'shadow-neo-lg ring-4 ring-ink ring-offset-2 ring-offset-bg' : 'opacity-50 hover:opacity-80',
+                q.correct === v ? 'shadow-neo-lg ring-4 ring-ink ring-offset-2 ring-offset-bg' : 'opacity-50 hover:opacity-80',
               )}
             >
               <AnswerSymbol tf i={n} />
               <span className="flex-1">{v ? t('game.true') : t('game.false')}</span>
-              {(q as { correct: boolean }).correct === v && <CheckCircle2 className="size-8" aria-hidden="true" />}
+              {q.correct === v && <CheckCircle2 className="size-8" aria-hidden="true" />}
             </button>
           ))}
+        </div>
+      )}
+      {q.type === 'type' && (
+        <>
+          <h3 className="font-display text-xl font-bold">{t('editor.accepted')}</h3>
+          <Hint>{t('editor.acceptedHint')}</Hint>
+          <TextList
+            texts={q.accepted}
+            min={1}
+            max={QUIZ_LIMITS.accepted}
+            probs={probs.filter((p) => p.key === 'noAccepted').map(() => ({ a: 0, key: 'noAccepted' }))}
+            label={(n) => t('editor.acceptedN', { n })}
+            remove={(n) => t('editor.removeAccepted', { n })}
+            add={t('editor.addAccepted')}
+            onChange={(accepted) => onChange({ ...q, accepted })}
+          />
+        </>
+      )}
+      {q.type === 'order' && (
+        <>
+          <Hint>{t('editor.itemsHint')}</Hint>
+          <TextList texts={q.items} min={3} max={QUIZ_LIMITS.items} ordered probs={probs} label={(n) => t('editor.item', { n })} remove={(n) => t('editor.removeItem', { n })} add={t('editor.addItem')} onChange={(items) => onChange({ ...q, items })} />
+        </>
+      )}
+      {q.type === 'slider' && (
+        <div className="neo flex flex-col gap-4 bg-card p-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <NumberField label={t('editor.min')} value={q.min} invalid={probs.some((p) => p.key === 'badRange')} onChange={(min) => onChange({ ...q, min })} />
+            <NumberField label={t('editor.max')} value={q.max} invalid={probs.some((p) => p.key === 'badRange')} onChange={(max) => onChange({ ...q, max })} />
+            <NumberField label={t('editor.sliderAnswer')} value={q.answer} invalid={probs.some((p) => p.key === 'answerOutOfRange')} onChange={(answer) => onChange({ ...q, answer })} />
+            <NumberField label={t('editor.tolerance')} value={q.tolerance} onChange={(tolerance) => onChange({ ...q, tolerance: Math.max(0, tolerance) })} />
+          </div>
+          <label className="flex flex-col gap-1 font-display font-semibold sm:max-w-xs">
+            {t('editor.unit')}
+            <input value={q.unit} maxLength={QUIZ_LIMITS.unit} onChange={(e) => onChange({ ...q, unit: e.target.value })} className={cn(fieldCls, 'flex-none')} />
+          </label>
+          <Hint>{t('editor.toleranceHint')}</Hint>
+          {q.max > q.min && (
+            <div className="relative mx-2 h-10" aria-hidden="true">
+              <div className="absolute inset-x-0 top-1/2 h-3 -translate-y-1/2 rounded-full border-2 border-ink bg-bg" />
+              <div
+                className="absolute top-1/2 h-7 -translate-y-1/2 border-x-2 border-ink bg-good/60"
+                style={{
+                  left: `${Math.max(0, ((q.answer - q.tolerance - q.min) / (q.max - q.min)) * 100)}%`,
+                  right: `${Math.max(0, 100 - ((q.answer + q.tolerance - q.min) / (q.max - q.min)) * 100)}%`,
+                }}
+              />
+              <div className="absolute top-0 bottom-0 w-1.5 -translate-x-1/2 bg-ink" style={{ left: `${Math.min(100, Math.max(0, ((q.answer - q.min) / (q.max - q.min)) * 100))}%` }} />
+            </div>
+          )}
+        </div>
+      )}
+      {q.type === 'cloud' && (
+        <div className="neo flex items-center gap-4 bg-violet p-4">
+          <Cloud className="size-12 shrink-0" aria-hidden="true" />
+          <p className="font-bold">{t('editor.cloudHint')}</p>
         </div>
       )}
 

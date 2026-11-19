@@ -1,10 +1,10 @@
-import { ArrowRight, Check, Dices, Flame, Loader2, Pause, Trophy, UserX, X } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUp, Check, Dices, Flame, Loader2, Minus, PartyPopper, Pause, Plus, Send, Sparkles, Trophy, UserX, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router'
 import { toast } from 'sonner'
 import { cleanName, isRude, randomAvatar, randomName } from '@shared/names.ts'
-import { AVATAR_PARTS, LIMITS, type Avatar as AvatarT, type PlayerView, type QuestionView } from '@shared/types.ts'
-import { AnswerTile } from '@/components/Answer'
+import { AVATAR_PARTS, LIMITS, type Answer, type Avatar as AvatarT, type PlayerView, type QuestionView, type Solution } from '@shared/types.ts'
+import { AnswerTile, ORDER_COLORS } from '@/components/Answer'
 import { Avatar } from '@/components/Avatar'
 import { Message } from '@/components/Message'
 import { TopBar } from '@/components/TopBar'
@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useI18n } from '@/i18n'
 import { boom, pop } from '@/lib/confetti'
-import { useCountUp, useNow, useWakeLock } from '@/lib/hooks'
+import { useCountUp, useFlip, useNow, useWakeLock } from '@/lib/hooks'
 import { call, useRoom } from '@/lib/socket'
 import { load, store } from '@/lib/store'
 import { cn } from '@/lib/utils'
@@ -198,6 +198,157 @@ function useLabels(q: QuestionView) {
   return q.type === 'tf' ? [t('game.true'), t('game.false')] : q.answers
 }
 
+/** A phone's own answer, whatever the type: tiles, text, number or the order it chose. */
+function MyAnswer({ q, a }: { q: QuestionView; a: Answer }) {
+  const labels = useLabels(q)
+  if (typeof a === 'string') return <p className="neo max-w-full animate-pop bg-card px-5 py-3 font-display text-3xl font-bold break-words">{a}</p>
+  if (typeof a === 'number')
+    return (
+      <p className="neo animate-pop bg-card px-5 py-3 font-display text-5xl font-bold tabular-nums">
+        {a} {q.unit}
+      </p>
+    )
+  if (q.type === 'order') return <OrderList items={a.map((pos) => labels[pos])} colors={a} />
+  return (
+    <div className="flex w-full max-w-sm flex-col gap-2">
+      {a.map((i) => (
+        <AnswerTile key={i} tf={q.type === 'tf'} i={i} className="animate-pop text-xl">
+          {labels[i]}
+        </AnswerTile>
+      ))}
+    </div>
+  )
+}
+
+function OrderList({ items, colors }: { items: string[]; colors?: number[] }) {
+  return (
+    <ol className="flex w-full max-w-sm flex-col gap-2 text-left">
+      {items.map((item, k) => (
+        <li key={k} className={cn('neo flex items-center gap-3 px-3 py-2 font-display text-lg font-semibold', ORDER_COLORS[(colors?.[k] ?? k) % ORDER_COLORS.length])}>
+          <span className="grid size-8 shrink-0 place-items-center rounded-full border-3 border-ink bg-card font-bold">{k + 1}</span>
+          {item}
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+function TextAnswer({ max, placeholder, disabled, onSend }: { max: number; placeholder: string; disabled: boolean; onSend: (a: string) => void }) {
+  const { t } = useI18n()
+  const [v, setV] = useState('')
+  return (
+    <form
+      className="flex flex-1 flex-col justify-center gap-3"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (v.trim()) onSend(v.trim())
+      }}
+    >
+      <label htmlFor="typed" className="sr-only">
+        {placeholder}
+      </label>
+      <Input id="typed" autoFocus value={v} maxLength={max} onChange={(e) => setV(e.target.value)} placeholder={placeholder} enterKeyHint="send" autoComplete="off" className="h-16 text-center text-2xl" />
+      <Button type="submit" size="xl" disabled={disabled || !v.trim()}>
+        <Send /> {t('play.send')}
+      </Button>
+    </form>
+  )
+}
+
+function SliderAnswer({ q, disabled, onSend }: { q: QuestionView; disabled: boolean; onSend: (a: number) => void }) {
+  const { t } = useI18n()
+  const [min, max] = [q.min ?? 0, q.max ?? 100]
+  const [raw, setRaw] = useState(String(Math.round((min + max) / 2)))
+  const n = Math.min(max, Math.max(min, Math.round(Number(raw) || 0)))
+  const set = (x: number) => setRaw(String(Math.min(max, Math.max(min, x))))
+  return (
+    <div className="flex flex-1 flex-col justify-center gap-4">
+      <label htmlFor="guess" className="text-center font-display text-xl font-semibold">
+        {t('play.guess')} {q.unit && `(${q.unit})`}
+      </label>
+      <div className="flex items-center gap-3">
+        <Button variant="secondary" size="icon" className="size-14" onClick={() => set(n - 1)} aria-label={t('play.less')}>
+          <Minus />
+        </Button>
+        <Input
+          id="guess"
+          inputMode="numeric"
+          value={raw}
+          onChange={(e) => setRaw(e.target.value.replace(/[^\d-]/g, '').slice(0, 11))}
+          onBlur={() => set(n)}
+          className="h-20 min-w-0 flex-1 text-center font-display text-5xl tabular-nums"
+        />
+        <Button variant="secondary" size="icon" className="size-14" onClick={() => set(n + 1)} aria-label={t('play.more')}>
+          <Plus />
+        </Button>
+      </div>
+      <input type="range" min={min} max={max} value={n} onChange={(e) => setRaw(e.target.value)} aria-label={t('play.guess')} className="h-10 w-full accent-coral" />
+      <div className="flex justify-between font-display text-lg font-bold tabular-nums" aria-hidden="true">
+        <span>{min}</span>
+        <span>{max}</span>
+      </div>
+      <Button size="xl" disabled={disabled} onClick={() => onSend(n)}>
+        <Check /> {t('play.validate')}
+      </Button>
+    </div>
+  )
+}
+
+/** Tap two items to swap them (or use the arrows): no dragging needed. */
+function OrderAnswer({ labels, disabled, onSend }: { labels: string[]; disabled: boolean; onSend: (a: number[]) => void }) {
+  const { t } = useI18n()
+  const [order, setOrder] = useState(() => labels.map((_, i) => i))
+  const [sel, setSel] = useState<number | null>(null)
+  const ref = useFlip<HTMLOListElement>(order.join())
+  const swap = (a: number, b: number) => {
+    const next = [...order]
+    ;[next[a], next[b]] = [next[b], next[a]]
+    setOrder(next)
+    navigator.vibrate?.(10)
+  }
+  const tap = (k: number) => {
+    if (sel !== null && sel !== k) swap(sel, k)
+    setSel(sel === null ? k : null)
+  }
+  const arrow = 'grid size-9 place-items-center rounded-lg border-2 border-ink bg-card disabled:opacity-30'
+  return (
+    <div className="flex flex-1 flex-col gap-3">
+      <p className="text-center text-sm font-bold text-muted-ink">{t('play.orderHint')}</p>
+      <ol ref={ref} className="flex flex-1 flex-col justify-center gap-2">
+        {order.map((pos, k) => (
+          <li key={pos} data-flip={pos} className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => tap(k)}
+              aria-pressed={sel === k}
+              disabled={disabled}
+              className={cn(
+                'neo flex min-h-14 min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left font-display text-lg font-semibold transition-[translate,box-shadow]',
+                ORDER_COLORS[pos % ORDER_COLORS.length],
+                sel === k && 'translate-x-1 translate-y-1 shadow-none ring-4 ring-ink ring-offset-2 ring-offset-bg',
+              )}
+            >
+              <span className="grid size-9 shrink-0 place-items-center rounded-full border-3 border-ink bg-card font-bold">{k + 1}</span>
+              <span className="min-w-0 break-words">{labels[pos]}</span>
+            </button>
+            <div className="flex flex-col gap-1">
+              <button type="button" className={arrow} disabled={disabled || k === 0} onClick={() => swap(k, k - 1)} aria-label={t('play.moveUp', { item: labels[pos] })}>
+                <ArrowUp className="size-5" />
+              </button>
+              <button type="button" className={arrow} disabled={disabled || k === order.length - 1} onClick={() => swap(k, k + 1)} aria-label={t('play.moveDown', { item: labels[pos] })}>
+                <ArrowDown className="size-5" />
+              </button>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <Button size="xl" disabled={disabled} onClick={() => onSend(order)}>
+        <Check /> {t('play.validate')}
+      </Button>
+    </div>
+  )
+}
+
 function Answering({ v }: { v: PlayerView }) {
   const { t, err, d } = useI18n()
   const q = v.question!
@@ -208,32 +359,26 @@ function Answering({ v }: { v: PlayerView }) {
   const at = paused ? q.endsAt - q.pausedLeft! : now
   const open = at >= q.opensAt
   const over = at >= q.endsAt
-  const [sent, setSent] = useState<number[] | undefined>()
+  const [sent, setSent] = useState<Answer | undefined>()
   const [picked, setPicked] = useState<number[]>([])
   const [line] = useState(() => d.play.suspense[Math.floor(Math.random() * d.play.suspense.length)])
   const mine = v.myAnswer ?? sent
 
-  async function send(list: number[]) {
-    setSent(list)
+  async function send(a: Answer) {
+    setSent(a)
     navigator.vibrate?.(15)
-    const r = await call('answer', { q: q.index, picked: list })
+    const r = await call('answer', { q: q.index, picked: a })
     if (r.error && r.error !== 'already') {
       setSent(undefined)
       toast.error(err(r.error))
     }
   }
 
-  if (mine)
+  if (mine !== undefined)
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center" role="status">
         <h1 className="text-4xl font-bold">{t('play.sent')}</h1>
-        <div className="flex w-full max-w-sm flex-col gap-2">
-          {mine.map((i) => (
-            <AnswerTile key={i} tf={tf} i={i} className="animate-pop text-xl">
-              {labels[i]}
-            </AnswerTile>
-          ))}
-        </div>
+        <MyAnswer q={q} a={mine} />
         <p className="animate-pulse font-display text-2xl font-semibold text-muted-ink">{line}</p>
       </div>
     )
@@ -251,36 +396,47 @@ function Answering({ v }: { v: PlayerView }) {
     )
 
   const left = Math.max(0, q.endsAt - at)
+  const off = over || paused
   return (
     <div className="relative flex flex-1 flex-col gap-3">
       <div className="neo h-4 overflow-hidden bg-card shadow-neo-sm" role="timer" aria-label={`${Math.ceil(left / 1000)} ${t('game.seconds')}`}>
         <div className={cn('h-full transition-[width] duration-200 ease-linear', left <= 5000 ? 'bg-coral' : 'bg-turquoise')} style={{ width: `${(left / (q.time * 1000)) * 100}%` }} />
       </div>
       <h1 className="text-center font-display text-xl leading-snug font-semibold">{q.text}</h1>
-      {q.multi && <p className="text-center font-bold text-muted-ink">{t('play.pickSeveral')}</p>}
-      <div className={cn('grid flex-1 gap-3', labels.length > 2 ? 'auto-rows-fr sm:grid-cols-2' : 'grid-rows-2')}>
-        {labels.map((a, i) => (
-          <AnswerTile
-            key={i}
-            as="button"
-            type="button"
-            tf={tf}
-            i={i}
-            disabled={over || paused}
-            state={picked.includes(i) ? 'selected' : 'idle'}
-            aria-pressed={q.multi ? picked.includes(i) : undefined}
-            onClick={() => (q.multi ? setPicked((p) => (p.includes(i) ? p.filter((x) => x !== i) : [...p, i])) : send([i]))}
-            className="h-full animate-rise text-xl"
-            style={{ animationDelay: `${i * 50}ms` }}
-          >
-            {a}
-          </AnswerTile>
-        ))}
-      </div>
-      {q.multi && (
-        <Button size="xl" disabled={!picked.length || over || paused} onClick={() => send(picked)}>
-          <Check /> {t('play.validate')}
-        </Button>
+      {q.type === 'type' || q.type === 'cloud' ? (
+        <TextAnswer max={q.type === 'cloud' ? 30 : 80} placeholder={q.type === 'cloud' ? t('play.wordPlaceholder') : t('play.typePlaceholder')} disabled={off} onSend={send} />
+      ) : q.type === 'slider' ? (
+        <SliderAnswer q={q} disabled={off} onSend={send} />
+      ) : q.type === 'order' ? (
+        <OrderAnswer labels={labels} disabled={off} onSend={send} />
+      ) : (
+        <>
+          {q.multi && <p className="text-center font-bold text-muted-ink">{t('play.pickSeveral')}</p>}
+          <div className={cn('grid flex-1 gap-3', labels.length > 2 ? 'auto-rows-fr sm:grid-cols-2' : 'grid-rows-2')}>
+            {labels.map((a, i) => (
+              <AnswerTile
+                key={i}
+                as="button"
+                type="button"
+                tf={tf}
+                i={i}
+                disabled={off}
+                state={picked.includes(i) ? 'selected' : 'idle'}
+                aria-pressed={q.multi ? picked.includes(i) : undefined}
+                onClick={() => (q.multi ? setPicked((p) => (p.includes(i) ? p.filter((x) => x !== i) : [...p, i])) : send([i]))}
+                className="h-full animate-rise text-xl"
+                style={{ animationDelay: `${i * 50}ms` }}
+              >
+                {a}
+              </AnswerTile>
+            ))}
+          </div>
+          {q.multi && (
+            <Button size="xl" disabled={!picked.length || off} onClick={() => send(picked)}>
+              <Check /> {t('play.validate')}
+            </Button>
+          )}
+        </>
       )}
       {paused && (
         <div className="absolute inset-0 grid place-items-center bg-bg/80" role="status">
@@ -293,40 +449,65 @@ function Answering({ v }: { v: PlayerView }) {
   )
 }
 
+/** The right answer, under a missed or partial result. */
+function SolutionView({ q, s }: { q: QuestionView; s: Solution }) {
+  const { t } = useI18n()
+  const labels = useLabels(q)
+  if (s.kind === 'cloud' || (s.kind === 'choice' && !s.correct.length)) return null
+  return (
+    <div className="flex w-full max-w-sm flex-col items-center gap-2">
+      <p className="font-display text-xl font-semibold">{t('play.theAnswer')}</p>
+      {s.kind === 'choice' &&
+        s.correct.map((i) => (
+          <AnswerTile key={i} tf={q.type === 'tf'} i={i} className="text-lg">
+            {labels[i]}
+          </AnswerTile>
+        ))}
+      {s.kind === 'type' && <p className="neo w-full bg-good px-4 py-2 font-display text-2xl font-bold break-words">{s.accepted}</p>}
+      {s.kind === 'slider' && (
+        <p className="neo bg-good px-4 py-2 font-display text-3xl font-bold tabular-nums">
+          {s.answer} {s.unit} {s.tolerance > 0 && <span className="text-xl">± {s.tolerance}</span>}
+        </p>
+      )}
+      {s.kind === 'order' && <OrderList items={s.items} />}
+    </div>
+  )
+}
+
 function Result({ v }: { v: PlayerView }) {
   const { t, ord } = useI18n()
   const r = v.result
   const q = v.question!
-  const labels = useLabels(q)
-  const good = !!r?.correct
+  const graded = r?.graded ?? (q.type !== 'poll' && q.type !== 'cloud')
+  const mood = !graded ? 'neutral' : r?.correct ? 'good' : (r?.points ?? 0) > 0 ? 'partial' : 'bad'
   const points = useCountUp(r?.points ?? 0)
   useEffect(() => {
-    navigator.vibrate?.(good ? 80 : [60, 80, 60])
-    if (good && (r?.streak ?? 0) >= 3) pop()
-  }, [good, r?.streak])
+    navigator.vibrate?.(mood === 'good' ? 80 : mood === 'bad' ? [60, 80, 60] : 30)
+    if (mood === 'good' && (r?.streak ?? 0) >= 3) pop()
+  }, [mood, r?.streak])
 
+  const Icon = { good: Check, partial: Sparkles, bad: X, neutral: PartyPopper }[mood]
+  const title = !r?.answered ? t('play.none') : { good: t('play.right'), partial: t('play.almost'), bad: t('play.wrong'), neutral: t('play.thanks') }[mood]
+  const guess = typeof v.myAnswer === 'number' ? v.myAnswer : undefined
   return (
-    <div className={cn('neo flex flex-1 animate-pop flex-col items-center justify-center gap-4 p-6 text-center', good ? 'bg-good' : 'bg-coral')} role="status">
+    <div className={cn('neo flex flex-1 animate-pop flex-col items-center justify-center gap-4 p-6 text-center', { good: 'bg-good', partial: 'bg-yellow', bad: 'bg-coral', neutral: 'bg-violet' }[mood])} role="status">
       <span className="grid size-24 place-items-center rounded-full border-3 border-ink bg-card">
-        {good ? <Check className="size-14" strokeWidth={4} /> : <X className="size-14" strokeWidth={4} />}
+        <Icon className="size-14" strokeWidth={mood === 'neutral' || mood === 'partial' ? 2.5 : 4} />
       </span>
-      <h1 className="text-5xl font-bold">{good ? t('play.right') : r?.answered ? t('play.wrong') : t('play.none')}</h1>
-      {good && <p className="font-display text-6xl font-bold tabular-nums">+{points}</p>}
-      {good && r!.streak >= 2 && (
+      <h1 className="text-5xl font-bold">{title}</h1>
+      {graded && (r?.points ?? 0) > 0 && <p className="font-display text-6xl font-bold tabular-nums">+{points}</p>}
+      {r?.of !== undefined && r.answered && <p className="font-display text-2xl font-semibold">{t('play.placed', { right: r.right ?? 0, of: r.of })}</p>}
+      {guess !== undefined && v.solution?.kind === 'slider' && (
+        <p className="font-display text-xl font-semibold">
+          {t('play.yourGuess', { n: guess })} · {t('play.gap', { n: Math.abs(guess - v.solution.answer) })}
+        </p>
+      )}
+      {mood === 'good' && r!.streak >= 2 && (
         <p className="neo flex items-center gap-2 bg-yellow px-4 py-1 font-display text-2xl font-bold shadow-neo-sm">
           <Flame className="size-7" /> {t('play.streak', { n: r!.streak })}
         </p>
       )}
-      {!good && v.correct && (
-        <div className="flex w-full max-w-sm flex-col gap-2">
-          <p className="font-display text-xl font-semibold">{t('play.theAnswer')}</p>
-          {v.correct.map((i) => (
-            <AnswerTile key={i} tf={q.type === 'tf'} i={i} className="text-lg">
-              {labels[i]}
-            </AnswerTile>
-          ))}
-        </div>
-      )}
+      {graded && mood !== 'good' && v.solution && <SolutionView q={q} s={v.solution} />}
       <p className="font-display text-2xl font-semibold">{t('play.rank', { rank: ord(v.me.rank) })}</p>
     </div>
   )

@@ -6,6 +6,15 @@ Style « Pop Néo-brutal » (voir [design-system/kaboom/MASTER.md](design-system
 
 ## Ce qui marche
 
+### Lot 3 : tous les types de questions
+- **Réponse tapée** : jusqu'à 5 orthographes acceptées. Majuscules, accents, ponctuation, « le/la/the » et une faute de frappe (mots de 5 lettres et plus, jamais dans un nombre) ne comptent pas. Le grand écran montre la bonne réponse et les autres réponses les plus fréquentes (filtrées).
+- **Curseur / estimation** : un nombre entier entre un minimum et un maximum, avec une marge. Dans la marge, de 100 % des points (pile) à 50 % (au bord). Le grand écran place chaque estimation sur une ligne.
+- **Remettre dans l'ordre** : 3 à 6 éléments, mélangés pour tous (jamais déjà dans le bon ordre), à échanger en les touchant deux par deux ou avec les flèches. Des points pour chaque élément bien placé, la série seulement pour un ordre parfait.
+- **Sondage** et **nuage de mots** : pas de bonne réponse ni de points, la série n'est pas cassée. Le nuage regroupe les mêmes mots et écarte les gros mots.
+- **Éditeur** : 7 types au choix, changer de type garde le texte et les réponses quand elles ont du sens.
+- **Import** : colonne « Type » facultative, le modèle montre un exemple de chaque type.
+- **Démo « Tous les types de questions »** en français et en anglais.
+
 ### Lot 2 : comptes et éditeur
 - **Comptes animateurs** : inscription avec lien d'activation par e-mail, connexion, mot de passe oublié, changement de mot de passe (les autres appareils sont déconnectés), suppression du compte et de ses quiz. Les joueurs n'ont jamais de compte.
 - **Sécurité** (reprise de Seconde Classe) : argon2id, sessions dont seule l'empreinte est gardée, liens à usage unique, même réponse que l'adresse soit inscrite ou non, essais limités, requêtes d'autres sites refusées (API et sockets).
@@ -19,7 +28,7 @@ Style « Pop Néo-brutal » (voir [design-system/kaboom/MASTER.md](design-system
 - **Grand écran** : lobby avec code, QR code et avatars qui arrivent, question avec 3 s de lecture puis chrono, révélation (histogramme des réponses), classement animé, podium 3e → 2e → 1er avec roulement de tambour et confettis.
 - **Animateur** : pause, passer une question, verrouiller le lobby, exclure un joueur, rejouer avec les mêmes joueurs, terminer. Raccourcis clavier : `Espace` suivant, `P` pause, `M` son, `F` plein écran, `L` verrouiller (une télécommande de présentation marche aussi).
 - **Joueurs** : pseudo (bouton « au hasard », filtre anti-gros mots), avatar personnalisable, réponses avec symbole + texte, résultat, série en cours, rang et écart avec le joueur devant.
-- **Questions** : QCM (une ou plusieurs bonnes réponses) et Vrai/Faux, points ×0, ×1 ou ×2.
+- **Questions** : QCM (une ou plusieurs bonnes réponses) et Vrai/Faux, points ×0, ×1 ou ×2 (autres types au lot 3).
 - **Score** : de 500 à 1000 points selon la vitesse, +100 par bonne réponse d'affilée (jusqu'à +500).
 - **Robuste** : un joueur qui perd le réseau retrouve sa place et ses points, les retardataires entrent à 0 point, la question se ferme d'elle-même quand tout le monde a répondu.
 - **Son** : bruitages et musiques originales générés par le navigateur (aucun fichier audio), sur le grand écran seulement.

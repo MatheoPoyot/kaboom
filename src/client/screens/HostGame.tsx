@@ -1,10 +1,10 @@
-import { ArrowRight, Expand, Loader2, Lock, LockOpen, Pause, Play, Power, RotateCcw, SkipForward, Trophy, Users, Volume2, VolumeX } from 'lucide-react'
+import { ArrowDownUp, ArrowRight, Check, Cloud, Expand, Keyboard, Loader2, Lock, LockOpen, Pause, Play, Power, RotateCcw, SkipForward, SlidersHorizontal, Trophy, Users, Volume2, VolumeX, type LucideIcon } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
-import type { HostView, PublicPlayer, QuestionView, Ranked } from '@shared/types.ts'
-import { AnswerSymbol, AnswerTile, styleOf } from '@/components/Answer'
+import type { HostView, PublicPlayer, QuestionView, Ranked, Reveal } from '@shared/types.ts'
+import { AnswerSymbol, AnswerTile, ORDER_COLORS, styleOf } from '@/components/Answer'
 import { Avatar } from '@/components/Avatar'
 import { Logo } from '@/components/Logo'
 import { Message } from '@/components/Message'
@@ -254,11 +254,13 @@ function Lobby({ v, onKick }: { v: HostView; onKick: (p: PublicPlayer) => void }
 function Badges({ q }: { q: QuestionView }) {
   const { t } = useI18n()
   const badge = 'neo inline-block px-3 py-0.5 font-display font-bold shadow-neo-sm'
-  if (q.points === 1 && !q.multi) return null
+  const kind = q.type === 'poll' ? t('game.poll') : q.type === 'cloud' ? t('game.cloud') : null
+  if (q.points === 1 && !q.multi && !kind) return null
   return (
     <div className="mb-2 flex flex-wrap justify-center gap-2">
-      {q.points === 2 && <span className={cn(badge, 'bg-yellow')}>×2 {t('game.double')}</span>}
-      {q.points === 0 && <span className={cn(badge, 'bg-turquoise')}>{t('game.noPoints')}</span>}
+      {kind && <span className={cn(badge, 'bg-violet')}>{kind}</span>}
+      {!kind && q.points === 2 && <span className={cn(badge, 'bg-yellow')}>×2 {t('game.double')}</span>}
+      {!kind && q.points === 0 && <span className={cn(badge, 'bg-turquoise')}>{t('game.noPoints')}</span>}
       {q.multi && <span className={cn(badge, 'bg-violet')}>{t('game.multi')}</span>}
     </div>
   )
@@ -269,10 +271,61 @@ function useLabels(q: QuestionView) {
   return q.type === 'tf' ? [t('game.true'), t('game.false')] : q.answers
 }
 
+/** "Answer on your phone": what the big screen shows for typed answers, sliders and word clouds. */
+function Prompt({ icon: Icon, children }: { icon: LucideIcon; children: ReactNode }) {
+  return (
+    <div className="flex min-h-0 flex-1 animate-rise flex-col items-center justify-center gap-4 text-center">
+      <span className="neo grid size-28 place-items-center bg-yellow shadow-neo-lg">
+        <Icon className="size-16" aria-hidden="true" />
+      </span>
+      {children}
+    </div>
+  )
+}
+
+function QuestionBody({ q }: { q: QuestionView }) {
+  const { t } = useI18n()
+  const labels = useLabels(q)
+  if (q.type === 'type') return <Prompt icon={Keyboard}><p className="font-display text-4xl font-bold">{t('game.typeHint')}</p></Prompt>
+  if (q.type === 'cloud') return <Prompt icon={Cloud}><p className="font-display text-4xl font-bold">{t('game.cloudHint')}</p></Prompt>
+  if (q.type === 'slider')
+    return (
+      <Prompt icon={SlidersHorizontal}>
+        <p className="font-display text-4xl font-bold">{t('game.sliderHint')}</p>
+        <p className="neo flex items-center gap-4 bg-card px-6 py-3 font-display text-3xl font-bold tabular-nums">
+          {q.min} <span className="h-2 w-40 rounded-full bg-ink" aria-hidden="true" /> {q.max} {q.unit}
+        </p>
+      </Prompt>
+    )
+  if (q.type === 'order')
+    return (
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4">
+        <p className="flex items-center gap-2 font-display text-3xl font-bold">
+          <ArrowDownUp className="size-8" aria-hidden="true" /> {t('game.orderHint')}
+        </p>
+        <ul className="flex flex-wrap justify-center gap-3">
+          {q.answers.map((a, i) => (
+            <li key={i} className={cn('neo animate-pop px-5 py-3 font-display text-[clamp(1.2rem,2.2vw,2.2rem)] font-semibold', ORDER_COLORS[i % ORDER_COLORS.length])} style={{ animationDelay: `${i * 80}ms` }}>
+              {a}
+            </li>
+          ))}
+        </ul>
+      </div>
+    )
+  return (
+    <div className={cn('grid min-h-0 flex-1 gap-4', labels.length > 2 ? 'grid-cols-2 grid-rows-2' : 'grid-cols-2')}>
+      {labels.map((a, i) => (
+        <AnswerTile key={i} tf={q.type === 'tf'} i={i} className="h-full animate-rise text-[clamp(1.25rem,2.4vw,2.5rem)] leading-tight" style={{ animationDelay: `${i * 60}ms` }}>
+          {a}
+        </AnswerTile>
+      ))}
+    </div>
+  )
+}
+
 function QuestionStage({ v }: { v: HostView }) {
   const { t } = useI18n()
   const q = v.question!
-  const labels = useLabels(q)
   const now = useNow(true)
   const paused = q.pausedLeft !== undefined
   const at = paused ? q.endsAt - q.pausedLeft! : now
@@ -305,13 +358,7 @@ function QuestionStage({ v }: { v: HostView }) {
         </div>
       </div>
       {open ? (
-        <div className={cn('grid min-h-0 flex-1 gap-4', labels.length > 2 ? 'grid-cols-2 grid-rows-2' : 'grid-cols-2')}>
-          {labels.map((a, i) => (
-            <AnswerTile key={i} tf={q.type === 'tf'} i={i} className="h-full animate-rise text-[clamp(1.25rem,2.4vw,2.5rem)] leading-tight" style={{ animationDelay: `${i * 60}ms` }}>
-              {a}
-            </AnswerTile>
-          ))}
-        </div>
+        <QuestionBody q={q} />
       ) : (
         <div className="flex flex-1 flex-col items-center justify-center gap-4">
           <p className="font-display text-6xl font-bold">{t('game.ready')}</p>
@@ -324,42 +371,143 @@ function QuestionStage({ v }: { v: HostView }) {
   )
 }
 
-function Reveal({ v }: { v: HostView }) {
+function ChoiceReveal({ q, r }: { q: QuestionView; r: Extract<Reveal, { kind: 'choice' }> }) {
   const { t } = useI18n()
-  const q = v.question!
-  const r = v.reveal!
   const tf = q.type === 'tf'
   const labels = useLabels(q)
   const max = Math.max(1, ...r.counts)
+  // a poll has no right answer: nothing is dimmed
+  const dim = (i: number) => r.correct.length > 0 && !r.correct.includes(i)
   return (
-    <div className="flex h-full flex-col gap-4">
-      <div className="neo bg-card px-6 py-4 text-center">
-        <h2 className="text-[clamp(1.4rem,2.8vw,2.8rem)] leading-tight font-bold">{q.text}</h2>
-      </div>
+    <>
       <div className="flex min-h-0 flex-1 items-stretch justify-center gap-[3vw] px-4">
         {r.counts.map((c, i) => (
           <div key={i} className="flex w-[min(9rem,18vw)] flex-col items-center gap-2">
             <span className="font-display text-4xl font-bold tabular-nums">{c}</span>
             <div className="flex w-full flex-1 items-end">
-              <div
-                className={cn('neo w-full origin-bottom animate-grow', styleOf(tf, i).bg, !r.correct.includes(i) && 'opacity-35')}
-                style={{ height: `${(c / max) * 100}%`, minHeight: 14, animationDelay: `${i * 90}ms` }}
-              />
+              <div className={cn('neo w-full origin-bottom animate-grow', styleOf(tf, i).bg, dim(i) && 'opacity-35')} style={{ height: `${(c / max) * 100}%`, minHeight: 14, animationDelay: `${i * 90}ms` }} />
             </div>
-            <AnswerSymbol tf={tf} i={i} className={cn(!r.correct.includes(i) && 'opacity-35')} />
+            <AnswerSymbol tf={tf} i={i} className={cn(dim(i) && 'opacity-35')} />
           </div>
         ))}
       </div>
       <ul className="grid gap-3 sm:grid-cols-2" aria-label={t('game.correct')}>
         {labels.map((a, i) => (
           <li key={i}>
-            <AnswerTile tf={tf} i={i} state={r.correct.includes(i) ? 'correct' : 'wrong'} className="text-[clamp(1.1rem,1.8vw,1.9rem)]">
+            <AnswerTile tf={tf} i={i} state={r.correct.includes(i) ? 'correct' : dim(i) ? 'wrong' : 'idle'} className="text-[clamp(1.1rem,1.8vw,1.9rem)]">
               {a}
               {r.correct.includes(i) && <span className="sr-only"> ({t('game.correct')})</span>}
             </AnswerTile>
           </li>
         ))}
       </ul>
+    </>
+  )
+}
+
+/** The range, the margin that scores, every guess as a dot, and the answer. */
+function SliderReveal({ r }: { r: Extract<Reveal, { kind: 'slider' }> }) {
+  const span = r.max - r.min || 1
+  const pos = (x: number) => Math.min(100, Math.max(0, ((x - r.min) / span) * 100))
+  const stacks = new Map<number, number>()
+  const dots = r.guesses.map((g) => {
+    const key = Math.round(pos(g))
+    const h = stacks.get(key) ?? 0
+    stacks.set(key, h + 1)
+    return { left: pos(g), h, ok: Math.abs(g - r.answer) <= r.tolerance }
+  })
+  return (
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 px-10">
+      <p className="neo animate-pop bg-good px-8 py-3 font-display text-6xl font-bold tabular-nums shadow-neo-lg">
+        {r.answer} {r.unit}
+        {r.tolerance > 0 && <span className="ml-3 text-3xl">± {r.tolerance}</span>}
+      </p>
+      <div className="relative h-56 w-full">
+        <div className="absolute inset-x-0 bottom-10 h-3 rounded-full border-3 border-ink bg-card" />
+        <div className="absolute bottom-7 h-9 border-x-3 border-ink bg-good/60" style={{ left: `${pos(r.answer - r.tolerance)}%`, width: `${pos(r.answer + r.tolerance) - pos(r.answer - r.tolerance)}%` }} />
+        {dots.map((d, i) => (
+          <span
+            key={i}
+            className={cn('absolute size-5 -translate-x-1/2 animate-pop rounded-full border-2 border-ink', d.ok ? 'bg-good' : 'bg-coral')}
+            style={{ left: `${d.left}%`, bottom: `${3.5 + Math.min(d.h, 7) * 1.1}rem`, animationDelay: `${i * 20}ms` }}
+            aria-hidden="true"
+          />
+        ))}
+        <div className="absolute top-0 bottom-6 w-1.5 -translate-x-1/2 bg-ink" style={{ left: `${pos(r.answer)}%` }} />
+        <span className="absolute bottom-0 left-0 font-display text-2xl font-bold tabular-nums">{r.min}</span>
+        <span className="absolute right-0 bottom-0 font-display text-2xl font-bold tabular-nums">{r.max}</span>
+      </div>
+    </div>
+  )
+}
+
+/** Biggest words in the middle, the others around, alternately left and right. */
+function WordCloud({ words }: { words: { text: string; count: number }[] }) {
+  const { t } = useI18n()
+  if (!words.length) return <p className="flex flex-1 items-center justify-center font-display text-4xl font-semibold text-muted-ink">{t('game.noWords')}</p>
+  const max = words[0].count
+  const placed: typeof words = []
+  words.forEach((w, i) => (i % 2 ? placed.push(w) : placed.unshift(w)))
+  return (
+    <ul className="flex min-h-0 flex-1 flex-wrap content-center items-center justify-center gap-x-6 gap-y-2 overflow-hidden px-6">
+      {placed.map((w, i) => (
+        <li
+          key={w.text}
+          className={cn('animate-pop font-display leading-tight font-bold', ['text-ink', 'text-[#c2185b]', 'text-[#1b6f66]', 'text-[#5b3cc4]'][i % 4])}
+          style={{ fontSize: `${1.3 + 3.7 * (w.count / max)}rem`, rotate: `${i % 3 === 0 ? -3 : i % 3 === 1 ? 2 : 0}deg`, animationDelay: `${i * 40}ms` }}
+        >
+          {w.text}
+          <span className="sr-only"> ({w.count})</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function Reveal({ v }: { v: HostView }) {
+  const { t } = useI18n()
+  const q = v.question!
+  const r = v.reveal!
+  return (
+    <div className="flex h-full flex-col gap-4">
+      <div className="neo bg-card px-6 py-4 text-center">
+        <h2 className="text-[clamp(1.4rem,2.8vw,2.8rem)] leading-tight font-bold">{q.text}</h2>
+      </div>
+      {r.kind === 'choice' && <ChoiceReveal q={q} r={r} />}
+      {r.kind === 'slider' && <SliderReveal r={r} />}
+      {r.kind === 'cloud' && <WordCloud words={r.words} />}
+      {r.kind === 'type' && (
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 text-center">
+          <p className="neo flex animate-pop items-center gap-4 bg-good px-10 py-5 font-display text-6xl font-bold shadow-neo-lg">
+            <Check className="size-14" strokeWidth={4} aria-hidden="true" /> {r.accepted}
+          </p>
+          <p className="font-display text-3xl font-semibold">{t('game.rightCount', { n: r.right, of: r.answered })}</p>
+          {r.others.length > 0 && (
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <span className="font-bold text-muted-ink">{t('game.others')} :</span>
+              {r.others.map((o) => (
+                <span key={o.text} className="neo bg-card px-3 py-1 font-display text-2xl font-semibold shadow-neo-sm">
+                  {o.text} <span className="text-muted-ink">×{o.count}</span>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+      {r.kind === 'order' && (
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4">
+          <p className="font-display text-2xl font-semibold text-muted-ink">{t('game.correctOrder')}</p>
+          <ol className="flex w-full max-w-3xl flex-col gap-2">
+            {r.items.map((item, i) => (
+              <li key={i} className={cn('neo flex animate-rise items-center gap-4 px-4 py-2 font-display text-[clamp(1.2rem,2.2vw,2.2rem)] font-semibold', ORDER_COLORS[i % ORDER_COLORS.length])} style={{ animationDelay: `${i * 120}ms` }}>
+                <span className="grid size-11 shrink-0 place-items-center rounded-full border-3 border-ink bg-card font-bold">{i + 1}</span>
+                {item}
+              </li>
+            ))}
+          </ol>
+          <p className="font-display text-3xl font-semibold">{t('game.perfect', { n: r.perfect })}</p>
+        </div>
+      )}
     </div>
   )
 }

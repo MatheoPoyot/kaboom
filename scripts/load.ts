@@ -64,7 +64,8 @@ for (let q = 0; q < 3; q++) {
   )
   console.log(`  answers acked · ${stats(acks)}`)
   await until((v) => v.phase === 'reveal', 'reveal (everybody answered)')
-  if (hostView!.reveal!.counts.reduce((a, b) => a + b) !== N) throw new Error('host did not count every answer')
+  const rv = hostView!.reveal!
+  if (rv.kind !== 'choice' || rv.counts.reduce((a, b) => a + b) !== N) throw new Error('host did not count every answer')
   void ask(host, 'host:next')
   await until((v) => v.phase === 'board', 'leaderboard')
 }
