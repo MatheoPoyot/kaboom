@@ -142,7 +142,9 @@ test('every type: answers checked, order shuffled for everybody, reveal and solu
   submit(r, b.id, 'génial !', LEAD)
   submit(r, c.id, 'merde', LEAD)
   advance(r, LEAD)
-  assert.deepEqual(hostView(r, 0).reveal, { kind: 'cloud', words: [{ text: 'Génial', count: 2 }] })
+  const cloud = hostView(r, 0).reveal
+  // either spelling may be shown: answers are kept by player id, whose order is not the order of arrival
+  assert.ok(cloud?.kind === 'cloud' && cloud.words.length === 1 && cloud.words[0].count === 2 && /^génial/i.test(cloud.words[0].text))
 })
 
 test('teams: balanced at random, picked by players, late comers, average score', () => {

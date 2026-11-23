@@ -258,4 +258,7 @@ export async function purge() {
   await db?.query('DELETE FROM sessions WHERE expires_at < now()')
   await db?.query(`DELETE FROM tokens WHERE expires_at < now() - interval '7 days'`)
   await db?.query(`DELETE FROM users WHERE verified_at IS NULL AND created_at < now() - interval '30 days'`)
+  // a report's address only serves to count distinct reporters while it is pending
+  await db?.query(`UPDATE reports SET ip = '' WHERE handled_at IS NOT NULL AND ip <> ''`)
+  await db?.query(`DELETE FROM reports WHERE handled_at < now() - interval '1 year'`)
 }

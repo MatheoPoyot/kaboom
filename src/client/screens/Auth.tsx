@@ -126,7 +126,14 @@ export function Login() {
         {tab('login', t('auth.loginTab'))}
         {tab('signup', t('auth.signupTab'))}
       </div>
-      {mode === 'signup' && <p className="text-muted-ink">{t('auth.signupWhy')}</p>}
+      {mode === 'signup' && (
+        <p className="text-muted-ink">
+          {t('auth.signupWhy')}{' '}
+          <Link to="/legal" className="font-bold underline underline-offset-4">
+            {t('app.legal')}
+          </Link>
+        </p>
+      )}
       <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
         {mode === 'signup' && (
           <Field label={t('auth.name')} error={fieldError('name')}>

@@ -15,6 +15,7 @@ import { Home } from './screens/Home'
 import { HostGame } from './screens/HostGame'
 import { HostPick } from './screens/HostPick'
 import { Join } from './screens/Join'
+import { Legal } from './screens/Legal'
 import { Library } from './screens/Library'
 import { MyQuizzes } from './screens/MyQuizzes'
 import { QuizPage } from './screens/QuizPage'
@@ -39,6 +40,7 @@ createRoot(document.getElementById('root')!).render(
         <Route path="/library" element={<Library />} />
         <Route path="/q/:id" element={<QuizPage />} />
         <Route path="/admin" element={<Admin />} />
+        <Route path="/legal" element={<Legal />} />
         <Route path="*" element={<Home />} />
       </Routes>
     </BrowserRouter>

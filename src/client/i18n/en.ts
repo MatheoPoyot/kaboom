@@ -4,6 +4,7 @@ export const en: Dict = {
   app: {
     tagline: 'The live quiz that goes boom.',
     free: 'Free, no ads, no account needed to play.',
+    legal: 'Legal notice and privacy',
   },
   lang: { label: 'Language', switchTo: 'Français', code: 'FR' },
   home: {
