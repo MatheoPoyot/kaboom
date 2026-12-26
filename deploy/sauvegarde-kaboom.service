@@ -1,0 +1,11 @@
+# /etc/systemd/system/sauvegarde-kaboom.service (lancé par le .timer du même nom)
+[Unit]
+Description=Sauvegarde de la base Kaboom
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=postgres
+ExecStart=/bin/sh /var/www/kaboom/deploy/sauvegarde.sh
+NoNewPrivileges=yes
+PrivateTmp=yes
