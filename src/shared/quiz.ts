@@ -23,6 +23,8 @@ export const text = (x: unknown, max: number) =>
 /** Id of an uploaded picture (random, base64url). */
 export const IMAGE_ID = /^[\w-]{11}$/
 
+const image = (x: unknown) => (typeof x === 'string' && IMAGE_ID.test(x) ? { image: x } : {})
+
 const time = (x: unknown) => (TIMES.includes(x as (typeof TIMES)[number]) ? (x as number) : DEFAULT_TIME)
 const mult = (x: unknown): Mult => (x === 0 || x === 2 ? x : 1)
 const obj = (x: unknown) => (typeof x === 'object' && x !== null && !Array.isArray(x) ? (x as Record<string, unknown>) : {})
@@ -43,7 +45,7 @@ export const newTrueFalse = () => newQuestion('tf')
 
 export function cleanQuestion(x: unknown): Question {
   const q = obj(x)
-  const base = { text: text(q.text, QUIZ_LIMITS.question), time: time(q.time), points: mult(q.points) }
+  const base = { text: text(q.text, QUIZ_LIMITS.question), time: time(q.time), points: mult(q.points), ...image(q.image) }
   switch (q.type) {
     case 'tf':
       return { type: 'tf', ...base, correct: q.correct !== false }
@@ -62,7 +64,7 @@ export function cleanQuestion(x: unknown): Question {
   }
   const answers = (Array.isArray(q.answers) ? q.answers : []).slice(0, QUIZ_LIMITS.answers).map((a) => {
     const o = obj(a)
-    return { text: text(typeof a === 'string' ? a : o.text, QUIZ_LIMITS.answer), correct: o.correct === true, ...(typeof o.image === 'string' && IMAGE_ID.test(o.image) && { image: o.image }) }
+    return { text: text(typeof a === 'string' ? a : o.text, QUIZ_LIMITS.answer), correct: o.correct === true, ...image(o.image) }
   })
   while (answers.length < 2) answers.push({ text: '', correct: false })
   return { type: 'choice', ...base, answers }

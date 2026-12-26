@@ -4,7 +4,7 @@ import { useParams } from 'react-router'
 import { toast } from 'sonner'
 import { cleanName, isRude, randomAvatar, randomName } from '@shared/names.ts'
 import { AVATAR_PARTS, LIMITS, type Answer, type Avatar as AvatarT, type PlayerView, type QuestionView, type Solution } from '@shared/types.ts'
-import { AnswerTile, ORDER_COLORS, Preload } from '@/components/Answer'
+import { AnswerTile, ORDER_COLORS, Preload, QuestionImage } from '@/components/Answer'
 import { Avatar } from '@/components/Avatar'
 import { Message } from '@/components/Message'
 import { ReactionBar } from '@/components/Reactions'
@@ -430,6 +430,7 @@ function Answering({ v }: { v: PlayerView }) {
       <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center">
         <p className="font-display text-xl font-semibold text-muted-ink">{t('game.question', { i: q.index + 1, n: q.total })}</p>
         <h1 className="text-3xl leading-tight font-bold">{q.text}</h1>
+        {q.image && <QuestionImage id={q.image} className="max-h-[35dvh] max-w-full" />}
         <Preload images={q.images} />
         <p className="font-display text-2xl font-semibold">{t('play.getReady')}</p>
         <div className="neo h-5 w-full max-w-xs overflow-hidden bg-card p-0 shadow-neo-sm">
@@ -446,6 +447,8 @@ function Answering({ v }: { v: PlayerView }) {
         <div className={cn('h-full transition-[width] duration-200 ease-linear', left <= 5000 ? 'bg-coral' : 'bg-turquoise')} style={{ width: `${(left / (q.time * 1000)) * 100}%` }} />
       </div>
       <h1 className="text-center font-display text-xl leading-snug font-semibold">{q.text}</h1>
+      {/* small: already seen large, and every answer must fit under it */}
+      {q.image && <QuestionImage id={q.image} className={cn('mx-auto max-w-full', q.images || labels.length < 3 ? 'max-h-[18dvh]' : 'max-h-[12dvh]')} />}
       {q.type === 'type' || q.type === 'cloud' ? (
         <TextAnswer max={q.type === 'cloud' ? 30 : 80} placeholder={q.type === 'cloud' ? t('play.wordPlaceholder') : t('play.typePlaceholder')} disabled={off} onSend={send} />
       ) : q.type === 'slider' ? (

@@ -277,6 +277,7 @@ function questionView(r: Room): QuestionView | undefined {
     total: r.quiz.questions.length,
     type: q.type,
     text: q.text,
+    ...(q.image && { image: q.image }),
     time: q.time,
     points: q.points,
     answers: q.type === 'choice' ? q.answers.map((a) => a.text) : q.type === 'poll' ? q.options : q.type === 'order' ? r.shuffle.map((i) => q.items[i]) : [],

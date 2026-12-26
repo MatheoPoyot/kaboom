@@ -57,6 +57,13 @@ test('problems point at what blocks the launch', () => {
   ])
 })
 
+test('any type of question keeps its picture', () => {
+  for (const type of ['choice', 'tf', 'type', 'slider', 'order', 'poll', 'cloud']) {
+    assert.equal(cleanQuiz({ questions: [{ type, image: 'abcdefghi_-' }] }).questions[0].image, 'abcdefghi_-')
+    assert.equal('image' in cleanQuiz({ questions: [{ type, image: 'x"onerror=' }] }).questions[0], false)
+  }
+})
+
 test('a picture can replace the text of an answer; a made-up picture id is dropped', () => {
   const q = cleanQuiz({ title: 'T', questions: [{ type: 'choice', text: 'Q', answers: [{ text: '', image: 'abcdefghi_-', correct: true }, { text: 'B', image: '../../etc/x' }, { text: '', image: 7 }] }] })
   assert.deepEqual((q.questions[0] as any).answers, [{ text: '', correct: true, image: 'abcdefghi_-' }, { text: 'B', correct: false }, { text: '', correct: false }])

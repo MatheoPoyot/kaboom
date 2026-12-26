@@ -260,7 +260,7 @@ test('pictures: JPEG only, for hosts only, shown in the game, kept while a quiz 
   const add = async (data: string, who = cleo) => (await who.call('POST', '/api/images', { data })).body
   assert.equal((await browser().call('POST', '/api/images', { data: jpeg() })).status, 401)
   for (const bad of ['', 'data:image/jpeg;base64,', jpeg(200_000), 'data:image/svg+xml;base64,PHN2Zz4=', 'data:image/jpeg;base64,' + Buffer.from('<script>').toString('base64')]) assert.equal((await add(bad)).error, 'badImage')
-  const [used, shared, orphan] = [(await add(jpeg())).id, (await add(jpeg())).id, (await add(jpeg())).id]
+  const [used, asked, shared, orphan] = [(await add(jpeg())).id, (await add(jpeg())).id, (await add(jpeg())).id, (await add(jpeg())).id]
 
   const r = await fetch(`${base}/api/images/${used}`)
   assert.deepEqual([r.status, r.headers.get('content-type'), r.headers.get('x-content-type-options')], [200, 'image/jpeg', 'nosniff'])
@@ -270,7 +270,7 @@ test('pictures: JPEG only, for hosts only, shown in the game, kept while a quiz 
 
   const make = async (image: string, visibility: string) => {
     const { id } = (await cleo.call('POST', '/api/quizzes', {})).body
-    const q = quiz({ visibility, questions: [{ type: 'choice', text: 'Quel jeu ?', answers: [{ text: '', image, correct: true }, { text: 'Autre' }] }] })
+    const q = quiz({ visibility, questions: [{ type: 'choice', text: 'Quel jeu ?', image: visibility === 'private' ? asked : undefined, answers: [{ text: '', image, correct: true }, { text: 'Autre' }] }] })
     assert.deepEqual((await cleo.call('PUT', `/api/quizzes/${id}`, q)).body.problems, [])
     return id as string
   }
@@ -287,22 +287,29 @@ test('pictures: JPEG only, for hosts only, shown in the game, kept while a quiz 
   assert.ok((await player.emitWithAck('join', { pin, name: 'Zoé' })).token)
   const view = new Promise<any>((ok) => s.on('view', (v) => v.question && ok(v)))
   assert.equal((await ask('host:next')).error, undefined)
-  assert.deepEqual((await view).question.images, [used, null], 'sent with the question')
+  const { question } = await view
+  assert.deepEqual([question.image, question.images], [asked, [used, null]], 'sent with the question')
 
   const { purge } = await import('../src/server/auth.ts')
   const left = async () => (await pool.query('SELECT id FROM images')).rows.map((x) => x.id).sort()
   await purge()
-  assert.equal((await left()).length, 3, 'a day of grace')
+  assert.equal((await left()).length, 4, 'a day of grace')
   await pool.query(`UPDATE images SET created_at = now() - interval '2 days'`)
   await cleo.call('DELETE', `/api/quizzes/${priv}`)
   await new Promise((ok) => setTimeout(ok, 1200)) // the running game is saved
   await purge()
-  assert.deepEqual(await left(), [used, shared].sort(), `${orphan} is gone; a running game keeps its pictures`)
+  assert.deepEqual(await left(), [used, asked, shared].sort(), `${orphan} is gone; a running game keeps its pictures`)
   await ask('host:end')
   await new Promise((ok) => setTimeout(ok, 200))
+
+  await pool.query('UPDATE quizzes SET hidden_at = now() WHERE id = $1', [pub])
+  await pool.query(`UPDATE quizzes SET questions = jsonb_set(questions, '{0,image}', to_jsonb($2::text)) WHERE id = $1`, [pub, asked])
+  await pool.query(`UPDATE users SET admin = true WHERE email = 'dan@ecole.fr'`)
+  assert.deepEqual((await dan.call('GET', '/api/admin')).body.find((q: any) => q.id === pub).images.sort(), [asked, shared].sort(), 'the moderator sees each picture once')
+  await pool.query('UPDATE quizzes SET hidden_at = NULL WHERE id = $1', [pub])
 
   // The account goes away: its pictures too, except the one Dan copied.
   await dan.call('POST', `/api/library/${pub}/duplicate`)
   assert.deepEqual((await cleo.call('POST', '/api/auth/delete', { password: 'motdepasse1' })).body, { ok: true })
-  assert.deepEqual(await left(), [shared])
+  assert.deepEqual(await left(), [asked, shared].sort())
 })

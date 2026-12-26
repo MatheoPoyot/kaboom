@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 import type { HostView, PublicPlayer, QuestionView, Ranked, Reveal, TeamRank } from '@shared/types.ts'
-import { AnswerSymbol, AnswerTile, ORDER_COLORS, Preload, styleOf } from '@/components/Answer'
+import { AnswerSymbol, AnswerTile, ORDER_COLORS, Preload, QuestionImage, styleOf } from '@/components/Answer'
 import { Avatar } from '@/components/Avatar'
 import { Logo } from '@/components/Logo'
 import { Message } from '@/components/Message'
@@ -474,7 +474,7 @@ function QuestionBody({ q }: { q: QuestionView }) {
       </div>
     )
   return (
-    <div className={cn('grid min-h-0 flex-1 gap-4', q.images ? ROW[labels.length] : labels.length > 2 ? 'grid-cols-2 grid-rows-2' : 'grid-cols-2')}>
+    <div className={cn('grid flex-1 gap-4', !q.image && 'min-h-0' /* else the picture above shrinks, not the answers */, q.images ? ROW[labels.length] : labels.length > 2 ? 'grid-cols-2 grid-rows-2' : 'grid-cols-2')}>
       {labels.map((a, i) => (
         <AnswerTile key={i} tf={q.type === 'tf'} i={i} image={q.images?.[i]} className="h-full animate-rise text-[clamp(1.25rem,2.4vw,2.5rem)] leading-tight" style={{ animationDelay: `${i * 60}ms` }}>
           {a}
@@ -511,8 +511,9 @@ function QuestionStage({ v }: { v: HostView }) {
         <Badges q={q} />
         <h2 className="text-[clamp(1.75rem,3.8vw,4rem)] leading-tight font-bold">{q.text}</h2>
       </div>
-      <div className="flex items-center justify-between gap-4">
+      <div className={cn('flex items-center justify-between gap-4', q.image && 'min-h-0 flex-1')}>
         {open ? <Timer left={left} total={q.time} label={t('game.seconds')} className="size-28" /> : <div className="size-28" />}
+        {q.image && <QuestionImage id={q.image} className="h-full min-w-0 max-w-[70%] shadow-neo" />}
         <div className="neo bg-card px-5 py-2 text-center shadow-neo-sm" aria-live="polite">
           <div className="font-display text-5xl font-bold tabular-nums">{v.answered}</div>
           <div className="font-bold">{t('game.answered', { n: v.answered })}</div>
@@ -632,7 +633,8 @@ function Reveal({ v }: { v: HostView }) {
   const r = v.reveal!
   return (
     <div className="flex h-full flex-col gap-4">
-      <div className="neo bg-card px-6 py-4 text-center">
+      <div className="neo flex items-center justify-center gap-6 bg-card px-6 py-4 text-center">
+        {q.image && <QuestionImage id={q.image} className="h-24 max-w-[30%]" />}
         <h2 className="text-[clamp(1.4rem,2.8vw,2.8rem)] leading-tight font-bold">{q.text}</h2>
       </div>
       {r.kind === 'choice' && <ChoiceReveal q={q} r={r} />}

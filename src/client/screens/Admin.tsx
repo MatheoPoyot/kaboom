@@ -19,7 +19,7 @@ type Item = {
   author: string
   authorEmail: string
   bannedAt: string | null
-  /** answers' pictures: the moderator judges them without playing the quiz */
+  /** pictures of the questions and answers: the moderator judges them without playing the quiz */
   images: string[]
   reports: { reason: 'inappropriate' | 'wrong' | 'spam' | 'other'; details: string; at: string }[]
 }
