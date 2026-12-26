@@ -19,7 +19,8 @@ export type OrderQ = { type: 'order'; text: string; time: number; points: Mult; 
 export type PollQ = { type: 'poll'; text: string; time: number; points: 0; options: string[] }
 /** Nuage de mots: each player sends a word, the most frequent ones grow. No points. */
 export type CloudQ = { type: 'cloud'; text: string; time: number; points: 0 }
-export type Question = ChoiceQ | TrueFalseQ | TypeQ | SliderQ | OrderQ | PollQ | CloudQ
+/** `image`: id of an uploaded picture, shown with the text of the question. */
+export type Question = (ChoiceQ | TrueFalseQ | TypeQ | SliderQ | OrderQ | PollQ | CloudQ) & { image?: string }
 export type QuestionType = Question['type']
 
 /** What a phone sends: indexes (choice, true/false, poll, order), a number (slider) or a text (typed, cloud). */
@@ -50,6 +51,8 @@ export type QuestionView = {
   total: number
   type: Question['type']
   text: string
+  /** picture id */
+  image?: string
   time: number
   points: Mult
   /** choice answers, poll options, or order items in the shuffled order everybody sees; empty otherwise */

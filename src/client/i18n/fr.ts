@@ -41,6 +41,7 @@ export const fr = {
     cancel: 'Annuler',
   },
   game: {
+    questionImage: 'Image de la question',
     image: 'Image {n}',
     poll: 'Sondage',
     cloud: 'Nuage de mots',
@@ -197,6 +198,9 @@ export const fr = {
     demos: 'Quiz de démo',
   },
   editor: {
+    addQImage: 'Ajouter une image',
+    changeQImage: 'Changer l’image',
+    removeQImage: 'Retirer l’image',
     addImage: 'Ajouter une image à la réponse {n}',
     changeImage: 'Changer l’image de la réponse {n}',
     removeImage: 'Retirer l’image de la réponse {n}',
@@ -387,7 +391,7 @@ export const fr = {
     browse: 'Explorer la bibliothèque',
   },
   admin: {
-    images: 'Images des réponses',
+    images: 'Images du quiz',
     title: 'Modération',
     empty: 'Rien à modérer. Tout va bien !',
     hidden: 'Masqué',
@@ -416,7 +420,7 @@ export const fr = {
     noDatabase: 'Les comptes ne sont pas disponibles sur ce serveur.',
     crossSite: 'Requête refusée.',
     badImage: 'Cette image ne peut pas être lue. Essaie un fichier JPEG, PNG ou WebP.',
-    tooManyImages: 'Tu as déjà 400 images : retires-en de tes quiz (la place se libère au bout d’un jour).',
+    tooManyImages: 'Tu as déjà 500 images : retires-en de tes quiz (la place se libère au bout d’un jour).',
     tooManyQuizzes: 'Tu as déjà 200 quiz : supprimes-en un pour en créer un autre.',
     roomNotFound: 'Aucune partie avec ce code. Vérifie les chiffres sur le grand écran.',
     tooManyTries: 'Trop d’essais, réessaie dans quelques minutes.',

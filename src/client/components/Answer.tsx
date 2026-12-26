@@ -31,6 +31,11 @@ export function AnswerSymbol({ tf, i, className }: { tf: boolean; i: number; cla
 type State = 'idle' | 'selected' | 'correct' | 'wrong'
 
 export const imageUrl = (id: string) => `/api/images/${id}`
+/** The picture of a question. */
+export function QuestionImage({ id, className }: { id: string; className?: string }) {
+  const { t } = useI18n()
+  return <img src={imageUrl(id)} alt={t('game.questionImage')} className={cn('rounded-neo border-3 border-ink bg-card object-contain', className)} />
+}
 /** Loads the pictures during the reading time, so that they are there when the answers open. */
 export const Preload = ({ images }: { images?: (string | undefined)[] }) => images?.map((id, i) => id && <img key={i} src={imageUrl(id)} alt="" hidden />)
 

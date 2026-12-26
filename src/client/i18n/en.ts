@@ -43,6 +43,7 @@ export const en: Dict = {
     cancel: 'Cancel',
   },
   game: {
+    questionImage: 'Picture of the question',
     image: 'Picture {n}',
     poll: 'Poll',
     cloud: 'Word cloud',
@@ -199,6 +200,9 @@ export const en: Dict = {
     demos: 'Demo quizzes',
   },
   editor: {
+    addQImage: 'Add a picture',
+    changeQImage: 'Change the picture',
+    removeQImage: 'Remove the picture',
     addImage: 'Add a picture to answer {n}',
     changeImage: 'Change the picture of answer {n}',
     removeImage: 'Remove the picture of answer {n}',
@@ -389,7 +393,7 @@ export const en: Dict = {
     browse: 'Browse the library',
   },
   admin: {
-    images: 'Answer pictures',
+    images: 'Quiz pictures',
     title: 'Moderation',
     empty: 'Nothing to moderate. All good!',
     hidden: 'Hidden',
@@ -418,7 +422,7 @@ export const en: Dict = {
     noDatabase: 'Accounts are not available on this server.',
     crossSite: 'Request refused.',
     badImage: 'This picture cannot be read. Try a JPEG, PNG or WebP file.',
-    tooManyImages: 'You already have 400 pictures: remove some from your quizzes (room is freed after a day).',
+    tooManyImages: 'You already have 500 pictures: remove some from your quizzes (room is freed after a day).',
     tooManyQuizzes: 'You already have 200 quizzes: delete one to create another.',
     roomNotFound: 'No game with this PIN. Check the digits on the big screen.',
     tooManyTries: 'Too many tries, wait a few minutes.',

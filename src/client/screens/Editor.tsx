@@ -32,7 +32,7 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { cleanQuestion, cleanQuiz, LEVELS, newQuestion, problems, QUIZ_LIMITS, SUBJECTS, TIMES, TYPES, VISIBILITIES, type Draft, type Problem } from '@shared/quiz.ts'
 import type { Mult, Question, QuestionType } from '@shared/types.ts'
-import { AnswerSymbol, imageUrl, ORDER_COLORS, styleOf } from '@/components/Answer'
+import { AnswerSymbol, imageUrl, ORDER_COLORS, QuestionImage, styleOf } from '@/components/Answer'
 import { Message } from '@/components/Message'
 import { TopBar } from '@/components/TopBar'
 import { Button } from '@/components/ui/button'
@@ -360,6 +360,7 @@ function convert(q: Question, type: QuestionType, yes: string, no: string): Ques
   return cleanQuestion({
     type,
     text: q.text,
+    image: q.image,
     time: q.time,
     points: q.type === 'poll' || q.type === 'cloud' ? 1 : q.points,
     answers,
@@ -377,20 +378,14 @@ const fieldCls = 'h-12 min-w-0 flex-1 rounded-lg border-2 border-ink bg-card/90 
 const addCls = 'flex min-h-[4.5rem] items-center justify-center gap-2 rounded-neo border-3 border-dashed border-ink font-display text-lg font-semibold hover:bg-ink/5'
 const smallBtn = 'grid size-9 shrink-0 place-items-center rounded-lg hover:bg-ink/10 disabled:opacity-30'
 
-/** Coloured tiles (multiple choice answers or poll options), with the "correct" toggle when `correct` is given and pictures when `images` is. */
-function Tiles(p: { texts: string[]; correct?: boolean[]; images?: (string | undefined)[]; probs: Problem[]; label: (n: number) => string; remove: (n: number) => string; add: string; onChange: (texts: string[], correct: boolean[], images: (string | undefined)[]) => void }) {
+/** Picks a picture and sends it; `done` gets its id. The host may keep typing meanwhile: the latest `done` is called. */
+function useUpload(done: (id: string) => void) {
   const { t, err } = useI18n()
-  const correct = p.correct ?? p.texts.map(() => false)
-  const images = p.images ?? []
-  const set = (texts: string[], c = correct, im = images) => p.onChange(texts, c, im)
-
   const file = useRef<HTMLInputElement>(null)
-  const [target, setTarget] = useState(0)
   const [sending, setSending] = useState(false)
-  // The host keeps typing during the upload: the picture joins the latest texts, not those of the click.
-  const latest = useRef<typeof p | null>(p)
+  const latest = useRef<typeof done | null>(done)
   useEffect(() => {
-    latest.current = p
+    latest.current = done
     return () => void (latest.current = null)
   })
   async function upload(f: File) {
@@ -399,25 +394,37 @@ function Tiles(p: { texts: string[]; correct?: boolean[]; images?: (string | und
     const r = data ? await api<{ id: string }>('POST', '/api/images', { data }) : { error: 'badImage', data: { id: '' } }
     setSending(false)
     if (r.error) return void toast.error(err(r.error))
-    const now = latest.current
-    if (!now) return void toast.error(t('editor.imageLost')) // another question was opened meanwhile
-    now.onChange(now.texts, now.correct!, now.texts.map((_, k) => (k === target ? r.data.id : now.images?.[k])))
+    if (!latest.current) return void toast.error(t('editor.imageLost')) // another question was opened meanwhile
+    latest.current(r.data.id)
   }
+  const input = (
+    <input
+      ref={file}
+      type="file"
+      accept="image/*"
+      hidden
+      onChange={(e) => {
+        const f = e.target.files?.[0]
+        e.target.value = '' // the same file can be picked again
+        if (f) void upload(f)
+      }}
+    />
+  )
+  return { sending, input, pick: () => file.current!.click() }
+}
+
+/** Coloured tiles (multiple choice answers or poll options), with the "correct" toggle when `correct` is given and pictures when `images` is. */
+function Tiles(p: { texts: string[]; correct?: boolean[]; images?: (string | undefined)[]; probs: Problem[]; label: (n: number) => string; remove: (n: number) => string; add: string; onChange: (texts: string[], correct: boolean[], images: (string | undefined)[]) => void }) {
+  const { t } = useI18n()
+  const correct = p.correct ?? p.texts.map(() => false)
+  const images = p.images ?? []
+  const set = (texts: string[], c = correct, im = images) => p.onChange(texts, c, im)
+
+  const [target, setTarget] = useState(0)
+  const { sending, pick, input } = useUpload((id) => set(p.texts, correct, p.texts.map((_, k) => (k === target ? id : images[k]))))
   return (
     <div className="grid gap-4 sm:grid-cols-2">
-      {p.images && (
-        <input
-          ref={file}
-          type="file"
-          accept="image/*"
-          hidden
-          onChange={(e) => {
-            const f = e.target.files?.[0]
-            e.target.value = '' // the same file can be picked again
-            if (f) void upload(f)
-          }}
-        />
-      )}
+      {p.images && input}
       {p.texts.map((text, n) => {
         const empty = p.probs.some((x) => x.a === n)
         const image = images[n]
@@ -455,7 +462,7 @@ function Tiles(p: { texts: string[]; correct?: boolean[]; images?: (string | und
               <button
                 type="button"
                 disabled={sending}
-                onClick={() => (setTarget(n), file.current!.click())}
+                onClick={() => (setTarget(n), pick())}
                 aria-label={t(image ? 'editor.changeImage' : 'editor.addImage', { n: n + 1 })}
                 title={t(image ? 'editor.changeImage' : 'editor.addImage', { n: n + 1 })}
                 className="grid size-11 shrink-0 place-items-center rounded-lg border-2 border-ink bg-card hover:bg-ink/10 disabled:opacity-60"
@@ -599,6 +606,7 @@ function QuestionEditor({
   onDelete: () => void
 }) {
   const { t, d } = useI18n()
+  const photo = useUpload((image) => onChange({ ...q, image }))
   const scored = q.type !== 'poll' && q.type !== 'cloud'
   const iconBtn = 'size-10 shadow-neo-sm'
 
@@ -681,9 +689,21 @@ function QuestionEditor({
           aria-invalid={probs.some((p) => p.key === 'noText') || undefined}
           className="field-sizing-content min-h-24 w-full resize-none bg-transparent text-center font-display text-[clamp(1.5rem,3vw,2.5rem)] leading-tight font-bold outline-none placeholder:text-muted-ink/60"
         />
-        <p className="text-right text-sm text-muted-ink" aria-hidden="true">
-          {q.text.length}/{QUIZ_LIMITS.question}
-        </p>
+        {photo.input}
+        {q.image && <QuestionImage id={q.image} className="mx-auto mb-3 h-56 max-w-full" />}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="secondary" size="sm" disabled={photo.sending} onClick={photo.pick}>
+            {photo.sending ? <Loader2 className="animate-spin" /> : <ImagePlus />} {t(q.image ? 'editor.changeQImage' : 'editor.addQImage')}
+          </Button>
+          {q.image && (
+            <Button variant="ghost" size="sm" disabled={photo.sending} onClick={() => onChange({ ...q, image: undefined })}>
+              <Trash2 /> {t('editor.removeQImage')}
+            </Button>
+          )}
+          <p className="ml-auto text-sm text-muted-ink" aria-hidden="true">
+            {q.text.length}/{QUIZ_LIMITS.question}
+          </p>
+        </div>
       </div>
 
       {q.type === 'choice' && (

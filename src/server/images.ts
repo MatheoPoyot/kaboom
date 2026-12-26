@@ -5,10 +5,10 @@ import { db, one } from './db.ts'
 import { newId } from './quizzes.ts'
 
 const MAX_BYTES = 200_000
-/** Enough for a full quiz of 100 questions with 4 pictures each. */
-const MAX_IMAGES = 400
+/** Enough for a full quiz of 100 questions with 5 pictures each. */
+const MAX_IMAGES = 500
 
-/** Pictures of the answers: JPEG only, already resized by the browser (see lib/image.ts). */
+/** Pictures of the questions and answers: JPEG only, already resized by the browser (see lib/image.ts). */
 export const images = express.Router()
 images.use((_req, res, next) => (db ? next() : void res.status(503).json({ error: 'noDatabase' })))
 

@@ -260,8 +260,8 @@ auth.post('/delete', needUser, async (req, res) => {
 /** Pictures that no quiz and no running game refers to. */
 // shortcut: reads every quiz, fine for thousands of them; keep a quiz/image table beyond that
 const UNUSED = `id NOT IN (
-  SELECT jsonb_path_query(questions, '$[*].answers[*].image') #>> '{}' FROM quizzes
-  UNION SELECT jsonb_path_query(data, '$.room.quiz.questions[*].answers[*].image') #>> '{}' FROM rooms)`
+  SELECT jsonb_path_query(questions, 'strict $.**.image') #>> '{}' FROM quizzes
+  UNION SELECT jsonb_path_query(data->'room'->'quiz'->'questions', 'strict $.**.image') #>> '{}' FROM rooms)`
 
 /** Hourly: expired sessions and links, and accounts never activated after 30 days (maybe somebody else's address). */
 export async function purge() {

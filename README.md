@@ -40,7 +40,7 @@ Style « Pop Néo-brutal » (voir [design-system/kaboom/MASTER.md](design-system
 - **Grand écran** : lobby avec code, QR code et avatars qui arrivent, question avec 3 s de lecture puis chrono, révélation (histogramme des réponses), classement animé, podium 3e → 2e → 1er avec roulement de tambour et confettis.
 - **Animateur** : pause, passer une question, verrouiller le lobby, exclure un joueur, rejouer avec les mêmes joueurs, terminer. Raccourcis clavier : `Espace` suivant, `P` pause, `M` son, `F` plein écran, `L` verrouiller (une télécommande de présentation marche aussi).
 - **Joueurs** : pseudo (bouton « au hasard », filtre anti-gros mots), avatar personnalisable, réponses avec symbole + texte, résultat, série en cours, rang et écart avec le joueur devant.
-- **Questions** : QCM (une ou plusieurs bonnes réponses) et Vrai/Faux, points ×0, ×1 ou ×2 (autres types au lot 3). Chaque réponse d'un QCM peut avoir une image, avec ou sans texte.
+- **Questions** : QCM (une ou plusieurs bonnes réponses) et Vrai/Faux, points ×0, ×1 ou ×2 (autres types au lot 3). Chaque question peut avoir une image, et chaque réponse d'un QCM aussi (avec ou sans texte).
 - **Score** : de 500 à 1000 points selon la vitesse, +100 par bonne réponse d'affilée (jusqu'à +500).
 - **Robuste** : un joueur qui perd le réseau retrouve sa place et ses points, les retardataires entrent à 0 point, la question se ferme d'elle-même quand tout le monde a répondu.
 - **Son** : bruitages et musiques originales générés par le navigateur (aucun fichier audio), sur le grand écran seulement.
