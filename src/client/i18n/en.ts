@@ -43,6 +43,7 @@ export const en: Dict = {
     cancel: 'Cancel',
   },
   game: {
+    image: 'Picture {n}',
     poll: 'Poll',
     cloud: 'Word cloud',
     typeHint: 'Type your answer on your phone',
@@ -198,6 +199,11 @@ export const en: Dict = {
     demos: 'Demo quizzes',
   },
   editor: {
+    addImage: 'Add a picture to answer {n}',
+    changeImage: 'Change the picture of answer {n}',
+    removeImage: 'Remove the picture of answer {n}',
+    textOptional: 'Optional',
+    imageLost: 'The picture was not added: stay on the question while it is being sent.',
     types: { choice: 'Multiple choice', tf: 'True/False', type: 'Typed answer', slider: 'Slider', order: 'Order', poll: 'Poll', cloud: 'Word cloud' },
     addQuestion: 'Add a question',
     accepted: 'Accepted answers',
@@ -383,6 +389,7 @@ export const en: Dict = {
     browse: 'Browse the library',
   },
   admin: {
+    images: 'Answer pictures',
     title: 'Moderation',
     empty: 'Nothing to moderate. All good!',
     hidden: 'Hidden',
@@ -410,6 +417,8 @@ export const en: Dict = {
     loginRequired: 'Log in to continue.',
     noDatabase: 'Accounts are not available on this server.',
     crossSite: 'Request refused.',
+    badImage: 'This picture cannot be read. Try a JPEG, PNG or WebP file.',
+    tooManyImages: 'You already have 400 pictures: remove some from your quizzes (room is freed after a day).',
     tooManyQuizzes: 'You already have 200 quizzes: delete one to create another.',
     roomNotFound: 'No game with this PIN. Check the digits on the big screen.',
     tooManyTries: 'Too many tries, wait a few minutes.',

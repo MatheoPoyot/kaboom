@@ -91,10 +91,10 @@ const langOf = (x: unknown): Lang => (x === 'en' ? 'en' : 'fr')
 const ipOf = (req: Request) => ipKey(req.ip ?? '')
 const fail = (res: Response, status: number, error: string) => void res.status(status).json({ error })
 
-async function sendVerify(id: number, email: string, lang: Lang, name: string, hash: string | null) {
+async function sendVerify(id: number, email: string, lang: Lang, name: string, hash: string) {
   if (mailsTo.hit(email)) return
   // The link activates the name and password of the sign-up it comes from (see /verify).
-  const token = await createToken(id, 'verify', hash && JSON.stringify({ name, hash }))
+  const token = await createToken(id, 'verify', JSON.stringify({ name, hash }))
   await mail.verify(email, lang, name, token)
 }
 
@@ -157,8 +157,10 @@ auth.post('/signup', async (req, res) => {
 auth.post('/resend', async (req, res) => {
   const email = emailOf(req.body?.email)
   if (!linkAsks.hit(ipOf(req))) {
-    const u = await one<User>('SELECT id, name, lang FROM users WHERE email = $1 AND verified_at IS NULL', [email])
-    if (u) await sendVerify(u.id, email, u.lang, u.name, null)
+    // With the password of the sign-up: otherwise the new link could activate the one chosen by somebody else
+    // who signed up with this address in the meantime.
+    const u = await one<User & { password: string }>('SELECT id, name, lang, password FROM users WHERE email = $1 AND verified_at IS NULL', [email])
+    if ((await checkPassword(String(req.body?.password ?? ''), u?.password ?? FAKE)) && u) await sendVerify(u.id, email, u.lang, u.name, u.password)
   }
   res.json({ ok: true })
 })
@@ -248,16 +250,26 @@ auth.post('/password', needUser, async (req, res) => {
 
 auth.post('/delete', needUser, async (req, res) => {
   if (!(await currentPassword(req, res, 'password'))) return
-  // sessions, links and quizzes go with the account (ON DELETE CASCADE)
+  // sessions, links and quizzes go with the account (ON DELETE CASCADE), then the pictures no other quiz uses
+  const { rows } = await db!.query('SELECT id FROM images WHERE owner_id = $1', [res.locals.user.id])
   await db!.query('DELETE FROM users WHERE id = $1', [res.locals.user.id])
+  await db!.query(`DELETE FROM images WHERE id = ANY($1) AND ${UNUSED}`, [rows.map((r) => r.id)])
   res.clearCookie(COOKIE, cookieOpts).json({ ok: true })
 })
+
+/** Pictures that no quiz and no running game refers to. */
+// shortcut: reads every quiz, fine for thousands of them; keep a quiz/image table beyond that
+const UNUSED = `id NOT IN (
+  SELECT jsonb_path_query(questions, '$[*].answers[*].image') #>> '{}' FROM quizzes
+  UNION SELECT jsonb_path_query(data, '$.room.quiz.questions[*].answers[*].image') #>> '{}' FROM rooms)`
 
 /** Hourly: expired sessions and links, and accounts never activated after 30 days (maybe somebody else's address). */
 export async function purge() {
   await db?.query('DELETE FROM sessions WHERE expires_at < now()')
   await db?.query(`DELETE FROM tokens WHERE expires_at < now() - interval '7 days'`)
   await db?.query(`DELETE FROM users WHERE verified_at IS NULL AND created_at < now() - interval '30 days'`)
+  // a day's grace: the picture was sent just before the quiz that uses it was saved
+  await db?.query(`DELETE FROM images WHERE created_at < now() - interval '1 day' AND ${UNUSED}`)
   // a report's address only serves to count distinct reporters while it is pending
   await db?.query(`UPDATE reports SET ip = '' WHERE handled_at IS NOT NULL AND ip <> ''`)
   await db?.query(`DELETE FROM reports WHERE handled_at < now() - interval '1 year'`)

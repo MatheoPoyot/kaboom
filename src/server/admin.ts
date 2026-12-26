@@ -11,6 +11,7 @@ admin.param('id', (_req, res, next, id) => (ID.test(id) ? next() : void res.stat
 admin.get('/', async (_req, res) => {
   const { rows } = await db!.query(
     `SELECT q.id, q.title, q.visibility, q.hidden_at, u.name AS author, u.email AS "authorEmail", u.banned_at AS "bannedAt",
+       jsonb_path_query_array(q.questions, '$[*].answers[*].image') AS images,
        coalesce(json_agg(json_build_object('reason', r.reason, 'details', r.details, 'at', r.created_at) ORDER BY r.created_at DESC)
          FILTER (WHERE r.id IS NOT NULL), '[]') AS reports
      FROM quizzes q JOIN users u ON u.id = q.owner_id

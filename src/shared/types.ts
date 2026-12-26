@@ -3,8 +3,10 @@ export type Lang = 'fr' | 'en'
 /** ×0 (question for fun), ×1, or ×2 (double points). */
 export type Mult = 0 | 1 | 2
 
+/** `image`: id of an uploaded picture; the text may then be empty. */
+export type ChoiceAnswer = { text: string; correct: boolean; image?: string }
 /** QCM: 2 to 4 answers, one or several correct. */
-export type ChoiceQ = { type: 'choice'; text: string; time: number; points: Mult; answers: { text: string; correct: boolean }[] }
+export type ChoiceQ = { type: 'choice'; text: string; time: number; points: Mult; answers: ChoiceAnswer[] }
 /** Vrai/Faux: answer index 0 = true, 1 = false. */
 export type TrueFalseQ = { type: 'tf'; text: string; time: number; points: Mult; correct: boolean }
 /** Réponse tapée: 1 to 5 accepted spellings (case, accents, articles and one typo do not count). */
@@ -52,6 +54,8 @@ export type QuestionView = {
   points: Mult
   /** choice answers, poll options, or order items in the shuffled order everybody sees; empty otherwise */
   answers: string[]
+  /** picture ids, same order as `answers`; only when at least one answer has a picture */
+  images?: (string | undefined)[]
   /** slider only */
   min?: number
   max?: number

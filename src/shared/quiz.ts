@@ -20,6 +20,9 @@ export const DEFAULT_TIME = 20
 export const text = (x: unknown, max: number) =>
   typeof x === 'string' ? [...x.replace(/[\0-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '')].slice(0, max).join('') : ''
 
+/** Id of an uploaded picture (random, base64url). */
+export const IMAGE_ID = /^[\w-]{11}$/
+
 const time = (x: unknown) => (TIMES.includes(x as (typeof TIMES)[number]) ? (x as number) : DEFAULT_TIME)
 const mult = (x: unknown): Mult => (x === 0 || x === 2 ? x : 1)
 const obj = (x: unknown) => (typeof x === 'object' && x !== null && !Array.isArray(x) ? (x as Record<string, unknown>) : {})
@@ -59,7 +62,7 @@ export function cleanQuestion(x: unknown): Question {
   }
   const answers = (Array.isArray(q.answers) ? q.answers : []).slice(0, QUIZ_LIMITS.answers).map((a) => {
     const o = obj(a)
-    return { text: text(typeof a === 'string' ? a : o.text, QUIZ_LIMITS.answer), correct: o.correct === true }
+    return { text: text(typeof a === 'string' ? a : o.text, QUIZ_LIMITS.answer), correct: o.correct === true, ...(typeof o.image === 'string' && IMAGE_ID.test(o.image) && { image: o.image }) }
   })
   while (answers.length < 2) answers.push({ text: '', correct: false })
   return { type: 'choice', ...base, answers }
@@ -93,7 +96,7 @@ export function problems(quiz: Omit<Quiz, 'id'>): Problem[] {
     if (!x.text.trim()) out.push({ q, key: 'noText' })
     const empty = (list: string[]) => list.forEach((t, a) => !t.trim() && out.push({ q, a, key: 'noAnswerText' }))
     if (x.type === 'choice') {
-      empty(x.answers.map((a) => a.text))
+      empty(x.answers.map((a) => a.text || (a.image ?? '')))
       if (!x.answers.some((a) => a.correct)) out.push({ q, key: 'noCorrect' })
     }
     if (x.type === 'poll') empty(x.options)
