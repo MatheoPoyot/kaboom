@@ -44,6 +44,7 @@ export function Legal() {
                 <li><strong>Animateurs</strong> : adresse e-mail, prénom ou pseudo, mot de passe (haché, jamais lisible, même par nous), langue, et les quiz créés avec leurs images. Le prénom ou pseudo apparaît sur les quiz rendus publics. Tout est gardé tant que le compte existe ; « Mon compte » permet de tout supprimer immédiatement (sauf ce qu’un autre animateur a copié d’un quiz partagé dans les siens). Un compte jamais activé est effacé au bout de 30 jours.</li>
                 <li><strong>Cookie</strong> : un seul, nécessaire pour rester connecté. Aucun traceur, aucune mesure d’audience, aucun script ni police chargé depuis un autre site.</li>
                 <li><strong>Adresses IP</strong> : utilisées en mémoire, de quelques minutes à une heure, pour limiter les abus ; celle d’un signalement est gardée jusqu’à son traitement, puis effacée ; les journaux techniques du serveur sont conservés 14 jours.</li>
+                <li><strong>Sauvegardes</strong> : une copie des comptes et des quiz est faite chaque nuit et effacée au bout d’environ deux semaines ; un compte supprimé en disparaît donc dans ce délai.</li>
                 <li><strong>E-mails</strong> : seulement ceux du compte (activation, mot de passe), jamais de publicité.</li>
               </ul>
               <p>Ces données servent à fournir le service (comptes, parties) et à le protéger (sécurité, modération). Elles ne sont ni vendues ni partagées.</p>
@@ -71,6 +72,7 @@ export function Legal() {
                 <li><strong>Hosts</strong>: e-mail address, first name or nickname, password (hashed, never readable, even by us), language, and the quizzes they create with their pictures. The name shows on quizzes made public. Everything is kept while the account exists; “My account” deletes it all at once (except what another host copied from a shared quiz into their own). An account never activated is erased after 30 days.</li>
                 <li><strong>Cookie</strong>: just one, needed to stay logged in. No trackers, no analytics, no script or font loaded from another site.</li>
                 <li><strong>IP addresses</strong>: used in memory, from a few minutes to an hour, to limit abuse; a report’s address is kept until it is handled, then erased; the web server’s technical logs are kept 14 days.</li>
+                <li><strong>Backups</strong>: accounts and quizzes are copied every night, and each copy is erased after about two weeks; a deleted account is gone from them within that time.</li>
                 <li><strong>E-mails</strong>: only account e-mails (activation, password), never advertising.</li>
               </ul>
               <p>This data serves to run the service (accounts, games) and protect it (security, moderation). It is never sold or shared.</p>

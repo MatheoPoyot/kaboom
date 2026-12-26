@@ -200,7 +200,19 @@ Les parties en cours sont sauvegardées avant le redémarrage et reprennent tout
 
 ## Sauvegardes
 
-La sauvegarde nocturne de toutes les bases de ton guide (partie 9.2) couvre la base `kaboom`. Les parties ne sont jamais gardées après la fin du jeu.
+Chaque nuit vers 4 h 15, la base (comptes, quiz, images) est copiée dans `/var/backups/kaboom`, gardée 14 jours. À activer une seule fois, sur le VPS (la dernière commande lance tout de suite une première sauvegarde et l'affiche) :
+
+```bash
+sudo install -d -o postgres -g postgres -m 700 /var/backups/kaboom && sudo cp /var/www/kaboom/deploy/sauvegarde-kaboom.service /var/www/kaboom/deploy/sauvegarde-kaboom.timer /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now sauvegarde-kaboom.timer && sudo systemctl start sauvegarde-kaboom.service && sudo ls -lh /var/backups/kaboom
+```
+
+Ces copies sont sur le même disque que le site : elles protègent d'une erreur ou d'une base abîmée, pas de la perte du VPS.
+
+Pour tout restaurer (remplace la base actuelle, tout le monde devra se reconnecter) :
+
+```bash
+pm2 stop kaboom && sudo -u postgres pg_restore --clean --if-exists --single-transaction -d kaboom /var/backups/kaboom/kaboom-AAAA-MM-JJ.dump ; pm2 start kaboom
+```
 
 ## En cas de souci
 

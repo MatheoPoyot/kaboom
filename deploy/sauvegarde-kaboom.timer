@@ -1,0 +1,11 @@
+# /etc/systemd/system/sauvegarde-kaboom.timer
+[Unit]
+Description=Sauvegarde nocturne de Kaboom
+
+[Timer]
+OnCalendar=*-*-* 04:15:00
+RandomizedDelaySec=15m
+Persistent=true
+
+[Install]
+WantedBy=timers.target
