@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { toast } from 'sonner'
 import type { HostView, PublicPlayer, QuestionView, Ranked, Reveal, TeamRank } from '@shared/types.ts'
-import { AnswerSymbol, AnswerTile, ORDER_COLORS, styleOf } from '@/components/Answer'
+import { AnswerSymbol, AnswerTile, ORDER_COLORS, Preload, styleOf } from '@/components/Answer'
 import { Avatar } from '@/components/Avatar'
 import { Logo } from '@/components/Logo'
 import { Message } from '@/components/Message'
@@ -441,6 +441,9 @@ function Prompt({ icon: Icon, children }: { icon: LucideIcon; children: ReactNod
   )
 }
 
+/** Pictures sit side by side on the big screen: tall enough for a cover. */
+const ROW: Record<number, string> = { 2: 'grid-cols-2', 3: 'grid-cols-3', 4: 'grid-cols-4' }
+
 function QuestionBody({ q }: { q: QuestionView }) {
   const { t } = useI18n()
   const labels = useLabels(q)
@@ -471,9 +474,9 @@ function QuestionBody({ q }: { q: QuestionView }) {
       </div>
     )
   return (
-    <div className={cn('grid min-h-0 flex-1 gap-4', labels.length > 2 ? 'grid-cols-2 grid-rows-2' : 'grid-cols-2')}>
+    <div className={cn('grid min-h-0 flex-1 gap-4', q.images ? ROW[labels.length] : labels.length > 2 ? 'grid-cols-2 grid-rows-2' : 'grid-cols-2')}>
       {labels.map((a, i) => (
-        <AnswerTile key={i} tf={q.type === 'tf'} i={i} className="h-full animate-rise text-[clamp(1.25rem,2.4vw,2.5rem)] leading-tight" style={{ animationDelay: `${i * 60}ms` }}>
+        <AnswerTile key={i} tf={q.type === 'tf'} i={i} image={q.images?.[i]} className="h-full animate-rise text-[clamp(1.25rem,2.4vw,2.5rem)] leading-tight" style={{ animationDelay: `${i * 60}ms` }}>
           {a}
         </AnswerTile>
       ))}
@@ -519,6 +522,7 @@ function QuestionStage({ v }: { v: HostView }) {
         <QuestionBody q={q} />
       ) : (
         <div className="flex flex-1 flex-col items-center justify-center gap-4">
+          <Preload images={q.images} />
           <p className="font-display text-6xl font-bold">{t('game.ready')}</p>
           <span className="font-display text-8xl font-bold tabular-nums animate-pop" key={Math.ceil((q.opensAt - at) / 1000)}>
             {Math.max(1, Math.ceil((q.opensAt - at) / 1000))}
@@ -549,10 +553,10 @@ function ChoiceReveal({ q, r }: { q: QuestionView; r: Extract<Reveal, { kind: 'c
           </div>
         ))}
       </div>
-      <ul className="grid gap-3 sm:grid-cols-2" aria-label={t('game.correct')}>
+      <ul className={cn('grid gap-3', q.images ? ROW[labels.length] : 'sm:grid-cols-2')} aria-label={t('game.correct')}>
         {labels.map((a, i) => (
           <li key={i}>
-            <AnswerTile tf={tf} i={i} state={r.correct.includes(i) ? 'correct' : dim(i) ? 'wrong' : 'idle'} className="text-[clamp(1.1rem,1.8vw,1.9rem)]">
+            <AnswerTile tf={tf} i={i} image={q.images?.[i]} state={r.correct.includes(i) ? 'correct' : dim(i) ? 'wrong' : 'idle'} className="h-full text-[clamp(1.1rem,1.8vw,1.9rem)]">
               {a}
               {r.correct.includes(i) && <span className="sr-only"> ({t('game.correct')})</span>}
             </AnswerTile>

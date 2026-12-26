@@ -41,7 +41,7 @@ export function Legal() {
             <Section title="Ce que Kaboom garde, et combien de temps">
               <ul className="flex flex-col gap-2">
                 <li><strong>Joueurs</strong> : pas de compte. Le pseudo, l’avatar et les réponses ne servent que pendant la partie et sont effacés à sa fin (au plus tard 3 heures après la dernière activité).</li>
-                <li><strong>Animateurs</strong> : adresse e-mail, prénom ou pseudo, mot de passe (haché, jamais lisible, même par nous), langue, et les quiz créés. Le prénom ou pseudo apparaît sur les quiz rendus publics. Tout est gardé tant que le compte existe ; « Mon compte » permet de tout supprimer immédiatement. Un compte jamais activé est effacé au bout de 30 jours.</li>
+                <li><strong>Animateurs</strong> : adresse e-mail, prénom ou pseudo, mot de passe (haché, jamais lisible, même par nous), langue, et les quiz créés avec leurs images. Le prénom ou pseudo apparaît sur les quiz rendus publics. Tout est gardé tant que le compte existe ; « Mon compte » permet de tout supprimer immédiatement (sauf ce qu’un autre animateur a copié d’un quiz partagé dans les siens). Un compte jamais activé est effacé au bout de 30 jours.</li>
                 <li><strong>Cookie</strong> : un seul, nécessaire pour rester connecté. Aucun traceur, aucune mesure d’audience, aucun script ni police chargé depuis un autre site.</li>
                 <li><strong>Adresses IP</strong> : utilisées en mémoire, de quelques minutes à une heure, pour limiter les abus ; celle d’un signalement est gardée jusqu’à son traitement, puis effacée ; les journaux techniques du serveur sont conservés 14 jours.</li>
                 <li><strong>E-mails</strong> : seulement ceux du compte (activation, mot de passe), jamais de publicité.</li>
@@ -68,7 +68,7 @@ export function Legal() {
             <Section title="What Kaboom keeps, and for how long">
               <ul className="flex flex-col gap-2">
                 <li><strong>Players</strong>: no account. Nickname, avatar and answers only serve during the game and are erased when it ends (at the latest 3 hours after the last activity).</li>
-                <li><strong>Hosts</strong>: e-mail address, first name or nickname, password (hashed, never readable, even by us), language, and the quizzes they create. The name shows on quizzes made public. Everything is kept while the account exists; “My account” deletes it all at once. An account never activated is erased after 30 days.</li>
+                <li><strong>Hosts</strong>: e-mail address, first name or nickname, password (hashed, never readable, even by us), language, and the quizzes they create with their pictures. The name shows on quizzes made public. Everything is kept while the account exists; “My account” deletes it all at once (except what another host copied from a shared quiz into their own). An account never activated is erased after 30 days.</li>
                 <li><strong>Cookie</strong>: just one, needed to stay logged in. No trackers, no analytics, no script or font loaded from another site.</li>
                 <li><strong>IP addresses</strong>: used in memory, from a few minutes to an hour, to limit abuse; a report’s address is kept until it is handled, then erased; the web server’s technical logs are kept 14 days.</li>
                 <li><strong>E-mails</strong>: only account e-mails (activation, password), never advertising.</li>

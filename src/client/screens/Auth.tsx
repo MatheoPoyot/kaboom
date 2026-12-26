@@ -42,7 +42,7 @@ export function useRequireMe(): Me | null {
 }
 export const Loading = Spinner
 
-function Inbox({ email, onBack }: { email: string; onBack: () => void }) {
+function Inbox({ email, password, onBack }: { email: string; password: string; onBack: () => void }) {
   const { t, err } = useI18n()
   const [busy, setBusy] = useState(false)
   return (
@@ -55,7 +55,7 @@ function Inbox({ email, onBack }: { email: string; onBack: () => void }) {
         disabled={busy}
         onClick={async () => {
           setBusy(true)
-          const r = await api('POST', '/api/auth/resend', { email })
+          const r = await api('POST', '/api/auth/resend', { email, password })
           setBusy(false)
           if (r.error) toast.error(err(r.error))
           else toast.success(t('auth.resent'))
@@ -85,7 +85,7 @@ export function Login() {
   const [inbox, setInbox] = useState('')
 
   if (me) return <Navigate to={next} replace />
-  if (inbox) return <Inbox email={inbox} onBack={() => (setInbox(''), setMode('login'))} />
+  if (inbox) return <Inbox email={inbox} password={form.password} onBack={() => (setInbox(''), setMode('login'))} />
 
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setForm({ ...form, [k]: e.target.value })

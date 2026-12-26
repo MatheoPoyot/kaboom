@@ -4,7 +4,7 @@ import { useParams } from 'react-router'
 import { toast } from 'sonner'
 import { cleanName, isRude, randomAvatar, randomName } from '@shared/names.ts'
 import { AVATAR_PARTS, LIMITS, type Answer, type Avatar as AvatarT, type PlayerView, type QuestionView, type Solution } from '@shared/types.ts'
-import { AnswerTile, ORDER_COLORS } from '@/components/Answer'
+import { AnswerTile, ORDER_COLORS, Preload } from '@/components/Answer'
 import { Avatar } from '@/components/Avatar'
 import { Message } from '@/components/Message'
 import { ReactionBar } from '@/components/Reactions'
@@ -254,7 +254,7 @@ function MyAnswer({ q, a }: { q: QuestionView; a: Answer }) {
   return (
     <div className="flex w-full max-w-sm flex-col gap-2">
       {a.map((i) => (
-        <AnswerTile key={i} tf={q.type === 'tf'} i={i} className="animate-pop text-xl">
+        <AnswerTile key={i} tf={q.type === 'tf'} i={i} image={q.images?.[i]} className="animate-pop text-xl">
           {labels[i]}
         </AnswerTile>
       ))}
@@ -430,6 +430,7 @@ function Answering({ v }: { v: PlayerView }) {
       <div className="flex flex-1 flex-col items-center justify-center gap-5 text-center">
         <p className="font-display text-xl font-semibold text-muted-ink">{t('game.question', { i: q.index + 1, n: q.total })}</p>
         <h1 className="text-3xl leading-tight font-bold">{q.text}</h1>
+        <Preload images={q.images} />
         <p className="font-display text-2xl font-semibold">{t('play.getReady')}</p>
         <div className="neo h-5 w-full max-w-xs overflow-hidden bg-card p-0 shadow-neo-sm">
           <div className="h-full bg-turquoise transition-[width] duration-200 ease-linear" style={{ width: `${Math.min(100, ((q.opensAt - at) / 3000) * 100)}%` }} />
@@ -454,7 +455,7 @@ function Answering({ v }: { v: PlayerView }) {
       ) : (
         <>
           {q.multi && <p className="text-center font-bold text-muted-ink">{t('play.pickSeveral')}</p>}
-          <div className={cn('grid flex-1 gap-3', labels.length > 2 ? 'auto-rows-fr sm:grid-cols-2' : 'grid-rows-2')}>
+          <div className={cn('grid flex-1 gap-3', q.images ? 'auto-rows-fr grid-cols-2' : labels.length > 2 ? 'auto-rows-fr sm:grid-cols-2' : 'grid-rows-2')}>
             {labels.map((a, i) => (
               <AnswerTile
                 key={i}
@@ -462,6 +463,7 @@ function Answering({ v }: { v: PlayerView }) {
                 type="button"
                 tf={tf}
                 i={i}
+                image={q.images?.[i]}
                 disabled={off}
                 state={picked.includes(i) ? 'selected' : 'idle'}
                 aria-pressed={q.multi ? picked.includes(i) : undefined}
@@ -501,7 +503,7 @@ function SolutionView({ q, s }: { q: QuestionView; s: Solution }) {
       <p className="font-display text-xl font-semibold">{t('play.theAnswer')}</p>
       {s.kind === 'choice' &&
         s.correct.map((i) => (
-          <AnswerTile key={i} tf={q.type === 'tf'} i={i} className="text-lg">
+          <AnswerTile key={i} tf={q.type === 'tf'} i={i} image={q.images?.[i]} className="text-lg">
             {labels[i]}
           </AnswerTile>
         ))}

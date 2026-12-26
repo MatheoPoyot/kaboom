@@ -30,6 +30,7 @@ import {
 import { admin } from './admin.ts'
 import { auth, purge, userFromCookie } from './auth.ts'
 import { db } from './db.ts'
+import { images } from './images.ts'
 import { library } from './library.ts'
 import { clientIp, limiter } from './limit.ts'
 import { migrate } from './migrate.ts'
@@ -72,6 +73,7 @@ app.use('/api', express.json({ limit: '300kb' }))
 app.use('/api/auth', auth)
 app.use('/api/quizzes', quizzes)
 app.use('/api/library', library)
+app.use('/api/images', images)
 app.use('/api/admin', admin)
 // For uptime monitoring: also says whether the database answers.
 app.get('/api/health', async (_req, res) => {

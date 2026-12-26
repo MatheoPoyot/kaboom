@@ -12,6 +12,7 @@ import {
   Copy,
   FileSpreadsheet,
   Globe,
+  ImagePlus,
   Link2,
   Lock,
   Share2,
@@ -31,13 +32,14 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import { cleanQuestion, cleanQuiz, LEVELS, newQuestion, problems, QUIZ_LIMITS, SUBJECTS, TIMES, TYPES, VISIBILITIES, type Draft, type Problem } from '@shared/quiz.ts'
 import type { Mult, Question, QuestionType } from '@shared/types.ts'
-import { AnswerSymbol, ORDER_COLORS, styleOf } from '@/components/Answer'
+import { AnswerSymbol, imageUrl, ORDER_COLORS, styleOf } from '@/components/Answer'
 import { Message } from '@/components/Message'
 import { TopBar } from '@/components/TopBar'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/field'
 import { useI18n } from '@/i18n'
 import { api } from '@/lib/api'
+import { toJpeg } from '@/lib/image'
 import { useLaunch } from '@/lib/launch'
 import { cn } from '@/lib/utils'
 import { Loading, useRequireMe } from './Auth'
@@ -375,17 +377,67 @@ const fieldCls = 'h-12 min-w-0 flex-1 rounded-lg border-2 border-ink bg-card/90 
 const addCls = 'flex min-h-[4.5rem] items-center justify-center gap-2 rounded-neo border-3 border-dashed border-ink font-display text-lg font-semibold hover:bg-ink/5'
 const smallBtn = 'grid size-9 shrink-0 place-items-center rounded-lg hover:bg-ink/10 disabled:opacity-30'
 
-/** Coloured tiles (multiple choice answers or poll options), with the "correct" toggle when `correct` is given. */
-function Tiles(p: { texts: string[]; correct?: boolean[]; probs: Problem[]; label: (n: number) => string; remove: (n: number) => string; add: string; onChange: (texts: string[], correct: boolean[]) => void }) {
-  const { t } = useI18n()
+/** Coloured tiles (multiple choice answers or poll options), with the "correct" toggle when `correct` is given and pictures when `images` is. */
+function Tiles(p: { texts: string[]; correct?: boolean[]; images?: (string | undefined)[]; probs: Problem[]; label: (n: number) => string; remove: (n: number) => string; add: string; onChange: (texts: string[], correct: boolean[], images: (string | undefined)[]) => void }) {
+  const { t, err } = useI18n()
   const correct = p.correct ?? p.texts.map(() => false)
-  const set = (texts: string[], c = correct) => p.onChange(texts, c)
+  const images = p.images ?? []
+  const set = (texts: string[], c = correct, im = images) => p.onChange(texts, c, im)
+
+  const file = useRef<HTMLInputElement>(null)
+  const [target, setTarget] = useState(0)
+  const [sending, setSending] = useState(false)
+  // The host keeps typing during the upload: the picture joins the latest texts, not those of the click.
+  const latest = useRef<typeof p | null>(p)
+  useEffect(() => {
+    latest.current = p
+    return () => void (latest.current = null)
+  })
+  async function upload(f: File) {
+    setSending(true)
+    const data = await toJpeg(f).catch(() => null)
+    const r = data ? await api<{ id: string }>('POST', '/api/images', { data }) : { error: 'badImage', data: { id: '' } }
+    setSending(false)
+    if (r.error) return void toast.error(err(r.error))
+    const now = latest.current
+    if (!now) return void toast.error(t('editor.imageLost')) // another question was opened meanwhile
+    now.onChange(now.texts, now.correct!, now.texts.map((_, k) => (k === target ? r.data.id : now.images?.[k])))
+  }
   return (
     <div className="grid gap-4 sm:grid-cols-2">
+      {p.images && (
+        <input
+          ref={file}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(e) => {
+            const f = e.target.files?.[0]
+            e.target.value = '' // the same file can be picked again
+            if (f) void upload(f)
+          }}
+        />
+      )}
       {p.texts.map((text, n) => {
         const empty = p.probs.some((x) => x.a === n)
+        const image = images[n]
         return (
-          <div key={n} className={cn('neo flex min-w-0 items-center gap-2 p-3', styleOf(false, n).bg, empty && 'border-dashed')}>
+          <div key={n} className={cn('neo flex min-w-0 flex-wrap items-center gap-2 p-3', styleOf(false, n).bg, empty && 'border-dashed')}>
+            {image && (
+              <div className="relative basis-full">
+                <img src={imageUrl(image)} alt={t('game.image', { n: n + 1 })} className="h-40 w-full rounded-lg border-2 border-ink bg-card object-contain" />
+                <button
+                  type="button"
+                  disabled={sending}
+                  onClick={() => set(p.texts, correct, p.texts.map((_, k) => (k === n ? undefined : images[k])))}
+                  aria-label={t('editor.removeImage', { n: n + 1 })}
+                  title={t('editor.removeImage', { n: n + 1 })}
+                  className="absolute top-2 right-2 grid size-11 place-items-center rounded-full border-3 border-ink bg-card hover:bg-coral"
+                >
+                  <Trash2 className="size-5" />
+                </button>
+              </div>
+            )}
             <AnswerSymbol tf={false} i={n} className="max-sm:size-9" />
             <label htmlFor={`answer-${n}`} className="sr-only">
               {p.label(n + 1)}
@@ -394,11 +446,23 @@ function Tiles(p: { texts: string[]; correct?: boolean[]; probs: Problem[]; labe
               id={`answer-${n}`}
               value={text}
               maxLength={QUIZ_LIMITS.answer}
-              placeholder={p.label(n + 1)}
+              placeholder={image ? t('editor.textOptional') : p.label(n + 1)}
               aria-invalid={empty || undefined}
               onChange={(e) => set(p.texts.map((x, k) => (k === n ? e.target.value : x)))}
               className={fieldCls}
             />
+            {p.images && (
+              <button
+                type="button"
+                disabled={sending}
+                onClick={() => (setTarget(n), file.current!.click())}
+                aria-label={t(image ? 'editor.changeImage' : 'editor.addImage', { n: n + 1 })}
+                title={t(image ? 'editor.changeImage' : 'editor.addImage', { n: n + 1 })}
+                className="grid size-11 shrink-0 place-items-center rounded-lg border-2 border-ink bg-card hover:bg-ink/10 disabled:opacity-60"
+              >
+                {sending && target === n ? <Loader2 className="size-5 animate-spin" /> : <ImagePlus className="size-5" />}
+              </button>
+            )}
             {p.correct && (
               <button
                 type="button"
@@ -414,7 +478,8 @@ function Tiles(p: { texts: string[]; correct?: boolean[]; probs: Problem[]; labe
             {p.texts.length > 2 && (
               <button
                 type="button"
-                onClick={() => set(p.texts.filter((_, k) => k !== n), correct.filter((_, k) => k !== n))}
+                disabled={sending}
+                onClick={() => set(p.texts.filter((_, k) => k !== n), correct.filter((_, k) => k !== n), p.texts.map((_, k) => images[k]).filter((_, k) => k !== n))}
                 aria-label={p.remove(n + 1)}
                 title={p.remove(n + 1)}
                 className={smallBtn}
@@ -625,11 +690,12 @@ function QuestionEditor({
         <Tiles
           texts={q.answers.map((a) => a.text)}
           correct={q.answers.map((a) => a.correct)}
+          images={q.answers.map((a) => a.image)}
           probs={probs}
           label={(n) => t('editor.answerPlaceholder', { n })}
           remove={(n) => t('editor.removeAnswer', { n })}
           add={t('editor.addAnswer')}
-          onChange={(texts, correct) => onChange({ ...q, answers: texts.map((text, k) => ({ text, correct: correct[k] })) })}
+          onChange={(texts, correct, images) => onChange({ ...q, answers: texts.map((text, k) => ({ text, correct: correct[k], ...(images[k] && { image: images[k] }) })) })}
         />
       )}
       {q.type === 'poll' && (

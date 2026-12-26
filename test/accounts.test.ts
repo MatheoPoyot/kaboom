@@ -67,6 +67,14 @@ test('sign-up, e-mailed link, login, and nobody learns who has an account', { sk
   assert.equal((await eve.call('POST', '/api/auth/login', { email: 'ana@ecole.fr', password: 'mot-de-eve' })).body.error, 'badLogin')
   assert.deepEqual((await ana.call('GET', '/api/auth/me')).body, { user: { name: 'Ana', email: 'ana@ecole.fr', lang: 'fr' } })
 
+  // Eve signs up with Leo's address, then asks for the link to be sent again: only the sign-up's own password gets one.
+  await eve.call('POST', '/api/auth/signup', { name: 'Eve', email: 'leo@ecole.fr', password: 'mot-de-eve' })
+  const mails = sent.length
+  assert.deepEqual((await ana.call('POST', '/api/auth/resend', { email: 'leo@ecole.fr', password: 'mot-de-leo' })).body, { ok: true })
+  assert.equal(sent.length, mails)
+  await eve.call('POST', '/api/auth/resend', { email: 'leo@ecole.fr', password: 'mot-de-eve' })
+  assert.equal(sent.length, mails + 1)
+
   // Signing up again with a verified address: same answer, the owner gets a warning instead of a link.
   assert.deepEqual((await eve.call('POST', '/api/auth/signup', { name: 'Eve', email: 'ana@ecole.fr', password: 'mot-de-eve' })).body, { ok: true })
   assert.match(sent.at(-1)!.subject, /déjà inscrite/)
@@ -151,10 +159,12 @@ test('quizzes: owner only, drafts saved, launched only when complete, snapshot w
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM quizzes')).rows[0].n, 0)
 })
 
+let hosts = 0
 /** A host with a verified account, logged in. */
 async function host(name: string, email: string) {
   const b = browser()
-  await b.call('POST', '/api/auth/signup', { name, email, password: 'motdepasse1' })
+  // each host signs up from their own address: 10 sign-ups an hour per address
+  await b.call('POST', '/api/auth/signup', { name, email, password: 'motdepasse1' }, { 'x-forwarded-for': `10.0.0.${++hosts}` })
   await b.call('POST', '/api/auth/verify', { token: linkIn(email) })
   return b
 }
@@ -241,4 +251,58 @@ test('likes, copies, reports that hide a quiz, moderation and bans', { skip }, a
   const s = io(base, { transports: ['websocket'], forceNew: true })
   socks.push(s)
   assert.equal(((await s.emitWithAck('host:create', { quizId: pub })) as any).error, 'noQuiz')
+})
+
+test('pictures: JPEG only, for hosts only, shown in the game, kept while a quiz uses them', { skip }, async () => {
+  const cleo = await host('Cleo', 'cleo@ecole.fr')
+  const dan = await host('Dan', 'dan@ecole.fr')
+  const jpeg = (n = 10) => 'data:image/jpeg;base64,' + Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(n)]).toString('base64')
+  const add = async (data: string, who = cleo) => (await who.call('POST', '/api/images', { data })).body
+  assert.equal((await browser().call('POST', '/api/images', { data: jpeg() })).status, 401)
+  for (const bad of ['', 'data:image/jpeg;base64,', jpeg(200_000), 'data:image/svg+xml;base64,PHN2Zz4=', 'data:image/jpeg;base64,' + Buffer.from('<script>').toString('base64')]) assert.equal((await add(bad)).error, 'badImage')
+  const [used, shared, orphan] = [(await add(jpeg())).id, (await add(jpeg())).id, (await add(jpeg())).id]
+
+  const r = await fetch(`${base}/api/images/${used}`)
+  assert.deepEqual([r.status, r.headers.get('content-type'), r.headers.get('x-content-type-options')], [200, 'image/jpeg', 'nosniff'])
+  assert.match(r.headers.get('cache-control')!, /immutable/)
+  assert.equal((await r.arrayBuffer()).byteLength, 13)
+  assert.equal((await fetch(`${base}/api/images/${'x'.repeat(11)}`)).status, 404)
+
+  const make = async (image: string, visibility: string) => {
+    const { id } = (await cleo.call('POST', '/api/quizzes', {})).body
+    const q = quiz({ visibility, questions: [{ type: 'choice', text: 'Quel jeu ?', answers: [{ text: '', image, correct: true }, { text: 'Autre' }] }] })
+    assert.deepEqual((await cleo.call('PUT', `/api/quizzes/${id}`, q)).body.problems, [])
+    return id as string
+  }
+  const priv = await make(used, 'private')
+  const pub = await make(shared, 'public')
+  assert.equal(JSON.stringify((await dan.call('GET', `/api/library/${pub}`)).body).includes(shared), false, 'the preview shows no answer, not even its picture')
+
+  const s = io(base, { transports: ['websocket'], forceNew: true, extraHeaders: { cookie: cleo.cookie() } })
+  socks.push(s)
+  const ask = (ev: string, p: unknown = {}) => s.emitWithAck(ev, p) as Promise<any>
+  const { pin } = await ask('host:create', { quizId: priv })
+  const player = io(base, { transports: ['websocket'], forceNew: true })
+  socks.push(player)
+  assert.ok((await player.emitWithAck('join', { pin, name: 'Zoé' })).token)
+  const view = new Promise<any>((ok) => s.on('view', (v) => v.question && ok(v)))
+  assert.equal((await ask('host:next')).error, undefined)
+  assert.deepEqual((await view).question.images, [used, null], 'sent with the question')
+
+  const { purge } = await import('../src/server/auth.ts')
+  const left = async () => (await pool.query('SELECT id FROM images')).rows.map((x) => x.id).sort()
+  await purge()
+  assert.equal((await left()).length, 3, 'a day of grace')
+  await pool.query(`UPDATE images SET created_at = now() - interval '2 days'`)
+  await cleo.call('DELETE', `/api/quizzes/${priv}`)
+  await new Promise((ok) => setTimeout(ok, 1200)) // the running game is saved
+  await purge()
+  assert.deepEqual(await left(), [used, shared].sort(), `${orphan} is gone; a running game keeps its pictures`)
+  await ask('host:end')
+  await new Promise((ok) => setTimeout(ok, 200))
+
+  // The account goes away: its pictures too, except the one Dan copied.
+  await dan.call('POST', `/api/library/${pub}/duplicate`)
+  assert.deepEqual((await cleo.call('POST', '/api/auth/delete', { password: 'motdepasse1' })).body, { ok: true })
+  assert.deepEqual(await left(), [shared])
 })

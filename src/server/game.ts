@@ -280,6 +280,7 @@ function questionView(r: Room): QuestionView | undefined {
     time: q.time,
     points: q.points,
     answers: q.type === 'choice' ? q.answers.map((a) => a.text) : q.type === 'poll' ? q.options : q.type === 'order' ? r.shuffle.map((i) => q.items[i]) : [],
+    ...(q.type === 'choice' && q.answers.some((a) => a.image) && { images: q.answers.map((a) => a.image) }),
     ...(q.type === 'slider' && { min: q.min, max: q.max, unit: q.unit }),
     multi: isMulti(q),
     opensAt: r.opensAt,

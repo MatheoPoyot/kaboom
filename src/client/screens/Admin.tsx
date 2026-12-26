@@ -2,6 +2,7 @@ import { Ban, Eye, EyeOff, Loader2, ShieldCheck, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
+import { imageUrl } from '@/components/Answer'
 import { Message } from '@/components/Message'
 import { TopBar } from '@/components/TopBar'
 import { Button } from '@/components/ui/button'
@@ -18,6 +19,8 @@ type Item = {
   author: string
   authorEmail: string
   bannedAt: string | null
+  /** answers' pictures: the moderator judges them without playing the quiz */
+  images: string[]
   reports: { reason: 'inappropriate' | 'wrong' | 'spam' | 'other'; details: string; at: string }[]
 }
 
@@ -71,6 +74,15 @@ export function Admin() {
                 <p className="font-bold text-muted-ink">
                   {t('admin.author')} : {q.author} ({q.authorEmail})
                 </p>
+                {q.images.length > 0 && (
+                  <ul className="flex max-h-64 flex-wrap gap-2 overflow-y-auto" tabIndex={0} aria-label={t('admin.images')}>
+                    {q.images.map((id, i) => (
+                      <li key={i}>
+                        <img src={imageUrl(id)} alt={t('game.image', { n: i + 1 })} loading="lazy" className="size-24 rounded-lg border-2 border-ink bg-card object-contain" />
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {q.reports.length > 0 && (
                   <details open className="rounded-lg border-2 border-ink bg-coral/15 p-3">
                     <summary className="cursor-pointer font-bold">{t('admin.reports', { n: q.reports.length })}</summary>

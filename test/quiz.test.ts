@@ -56,3 +56,9 @@ test('problems point at what blocks the launch', () => {
     { q: 1, key: 'noText' },
   ])
 })
+
+test('a picture can replace the text of an answer; a made-up picture id is dropped', () => {
+  const q = cleanQuiz({ title: 'T', questions: [{ type: 'choice', text: 'Q', answers: [{ text: '', image: 'abcdefghi_-', correct: true }, { text: 'B', image: '../../etc/x' }, { text: '', image: 7 }] }] })
+  assert.deepEqual((q.questions[0] as any).answers, [{ text: '', correct: true, image: 'abcdefghi_-' }, { text: 'B', correct: false }, { text: '', correct: false }])
+  assert.deepEqual(problems(q), [{ q: 0, a: 2, key: 'noAnswerText' }])
+})
